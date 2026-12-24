@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/search_select.dart';
 import '../../widgets/transporter_field.dart';
 import '../../widgets/screen_header.dart';
 
@@ -13,6 +14,31 @@ const _trpPurple = Color(0xFF6A1B9A);
 // ════════════════════════════════════════════════
 // TRANSPORT SCREEN  (Deliveries + Stock Moves combined)
 // ════════════════════════════════════════════════
+/// Where a trip started or ended: the typed place, or for older trips and
+/// stock moves, the branch it was linked to.
+String transportPlace(Map item, {required bool from, String empty = ''}) {
+  final typed = '${item[from ? 'fromPlace' : 'toPlace'] ?? ''}'.trim();
+  if (typed.isNotEmpty) return typed;
+  final b = item[from ? 'fromBranch' : 'toBranch'];
+  final name = b is Map ? '${b['name'] ?? ''}'.trim() : '';
+  return name.isEmpty ? empty : name;
+}
+
+/// The branch a typed place names (case and spaces ignored), or null when the
+/// place is not one of our branches.
+String? branchIdFor(String place, List branches) {
+  final p = place.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (p.isEmpty) return null;
+  for (final b in branches) {
+    final n = '${b['name'] ?? ''}'
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (n == p) return b['_id'] as String?;
+  }
+  return null;
+}
+
 class TransportScreen extends StatefulWidget {
   const TransportScreen({super.key});
   @override
@@ -117,10 +143,8 @@ class _TransportScreenState extends State<TransportScreen> {
       final transportName =
           (item['transportName'] ?? '').toString().toLowerCase();
 
-      final fromBranch =
-          (item['fromBranch']?['name'] ?? '').toString().toLowerCase();
-      final toBranch =
-          (item['toBranch']?['name'] ?? '').toString().toLowerCase();
+      final fromBranch = transportPlace(item, from: true).toLowerCase();
+      final toBranch = transportPlace(item, from: false).toLowerCase();
 
       final matchesSearch = q.isEmpty ||
           vehicle.contains(q) ||
@@ -178,7 +202,6 @@ class _TransportScreenState extends State<TransportScreen> {
             child: Material(
               elevation: 16,
               child: Container(
-
                 // Keep the panel header below the status bar
 
                 padding: EdgeInsets.only(top: MediaQuery.of(ctx).padding.top),
@@ -629,10 +652,10 @@ class _TransportScreenState extends State<TransportScreen> {
   List<String> _getBranches() {
     final names = <String>{};
     for (final item in _items) {
-      final fb = item['fromBranch']?['name']?.toString();
-      final tb = item['toBranch']?['name']?.toString();
-      if (fb != null && fb.isNotEmpty) names.add(fb);
-      if (tb != null && tb.isNotEmpty) names.add(tb);
+      final fb = transportPlace(item, from: true);
+      final tb = transportPlace(item, from: false);
+      if (fb.isNotEmpty) names.add(fb);
+      if (tb.isNotEmpty) names.add(tb);
     }
     return names.toList()..sort();
   }
@@ -683,8 +706,8 @@ class _TransportScreenState extends State<TransportScreen> {
                 ? (item['vehicleName'] ?? '—')
                 : (item['vehicleNo'] ?? '—');
             final driver = (item['driverName'] ?? '—').toString();
-            final from = (item['fromBranch']?['name'] ?? '—').toString();
-            final to = (item['toBranch']?['name'] ?? '—').toString();
+            final from = transportPlace(item, from: true, empty: '—');
+            final to = transportPlace(item, from: false, empty: '—');
             final material = (item['material']?['name'] ?? '—').toString();
             final qty = item['quantity'];
             final cost = item['cost'];
@@ -939,8 +962,8 @@ class _TransportScreenState extends State<TransportScreen> {
             ? (item['vehicleName'] ?? '—').toString()
             : (item['vehicleNo'] ?? '—').toString();
         final driver = (item['driverName'] ?? '').toString();
-        final from = (item['fromBranch']?['name'] ?? '—').toString();
-        final to = (item['toBranch']?['name'] ?? '—').toString();
+        final from = transportPlace(item, from: true, empty: '—');
+        final to = transportPlace(item, from: false, empty: '—');
         final cost = item['cost'];
         final distance = item['distance'];
         final material = item['material']?['name']?.toString();
@@ -1269,8 +1292,12 @@ class TransportFormPanel extends StatefulWidget {
 class _TransportFormPanelState extends State<TransportFormPanel> {
   final _formKey = GlobalKey<FormState>();
   List _branches = [], _materials = [];
-  String? _fromBranch, _toBranch, _materialId;
+  String? _materialId;
   String? _transporterId;
+  final _fromCtrl = TextEditingController();
+  final _toCtrl = TextEditingController();
+  final _fromFocus = FocusNode();
+  final _toFocus = FocusNode();
   String _transportName = '';
   final _vehicleCtrl = TextEditingController();
   final _driverCtrl = TextEditingController();
@@ -1287,8 +1314,8 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
     _loadDropdowns();
     if (widget.item != null) {
       final e = widget.item!;
-      _fromBranch = e['fromBranch']?['_id'];
-      _toBranch = e['toBranch']?['_id'];
+      _fromCtrl.text = transportPlace(e, from: true);
+      _toCtrl.text = transportPlace(e, from: false);
       _materialId = e['material']?['_id'];
       final t = e['transporter'];
       _transporterId = t is Map ? t['_id'] : t as String?;
@@ -1307,6 +1334,10 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
   void dispose() {
     _vehicleCtrl.dispose();
     _driverCtrl.dispose();
+    _fromCtrl.dispose();
+    _toCtrl.dispose();
+    _fromFocus.dispose();
+    _toFocus.dispose();
     _qtyCtrl.dispose();
     _distCtrl.dispose();
     _costCtrl.dispose();
@@ -1315,9 +1346,12 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
   }
 
   Future<void> _loadDropdowns() async {
-    final [bRes, mRes] = await Future.wait(
-        [ApiService.get('/branches', params: {'isActive': 'true', 'limit': '1000'}),
-         ApiService.get('/materials', params: {'isActive': 'true', 'limit': '1000'})]);
+    final [bRes, mRes] = await Future.wait([
+      ApiService.get('/branches',
+          params: {'isActive': 'true', 'limit': '1000'}),
+      ApiService.get('/materials',
+          params: {'isActive': 'true', 'limit': '1000'})
+    ]);
     if (mounted)
       setState(() {
         _branches = bRes['data'] ?? [];
@@ -1333,8 +1367,12 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
       'transportName': _transportName,
       'vehicleNo': _vehicleCtrl.text.trim(),
       'driverName': _driverCtrl.text.trim(),
-      'fromBranch': _fromBranch,
-      'toBranch': _toBranch,
+      // A place that is one of our branches links to it; a typed place
+      // (someone else's site) has no branch
+      'fromPlace': _fromCtrl.text.trim(),
+      'toPlace': _toCtrl.text.trim(),
+      'fromBranch': branchIdFor(_fromCtrl.text, _branches),
+      'toBranch': branchIdFor(_toCtrl.text, _branches),
       'material': _materialId,
       'quantity': double.tryParse(_qtyCtrl.text),
       'distance': double.tryParse(_distCtrl.text),
@@ -1355,6 +1393,72 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
 
   static const _primary = Color(0xFF0B4A2E);
   static const _accent = Color(0xFF067A49);
+
+  /// Active materials, plus the trip's own material if it is no longer active.
+  List<SelectOption> get _materialOptions {
+    final list = [
+      for (final m in _materials)
+        SelectOption('${m['_id']}', '${m['name'] ?? ''}',
+            detail:
+                '${m['unit'] ?? ''}'.trim().isEmpty ? null : '${m['unit']}'),
+    ];
+    final own = widget.item?['material'];
+    if (own is Map &&
+        own['_id'] != null &&
+        !list.any((o) => o.id == '${own['_id']}')) {
+      list.add(SelectOption('${own['_id']}', '${own['name'] ?? 'Material'}'));
+    }
+    return list
+      ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+  }
+
+  /// A typed place; branch names are offered as you type, but any place goes.
+  Widget _placeField(TextEditingController ctrl, String label, IconData icon) {
+    final names = [
+      for (final b in _branches)
+        if ('${b['name'] ?? ''}'.trim().isNotEmpty) '${b['name']}'.trim()
+    ];
+    return RawAutocomplete<String>(
+      textEditingController: ctrl,
+      focusNode: label == 'From' ? _fromFocus : _toFocus,
+      optionsBuilder: (v) {
+        final q = v.text.trim().toLowerCase();
+        if (q.isEmpty) return const [];
+        return names
+            .where((n) => n.toLowerCase().contains(q) && n.toLowerCase() != q);
+      },
+      fieldViewBuilder: (_, controller, focus, __) => TextFormField(
+        controller: controller,
+        focusNode: focus,
+        textCapitalization: TextCapitalization.words,
+        decoration: _dec(label, icon, hint: 'Type any place or site'),
+        validator: (v) => v!.trim().isEmpty ? 'Required' : null,
+      ),
+      optionsViewBuilder: (_, onSelected, options) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(10),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 220, maxWidth: 360),
+            child: ListView(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              children: [
+                for (final o in options)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.store_outlined, size: 18),
+                    title: Text(o),
+                    onTap: () => onSelected(o),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   InputDecoration _dec(String label, IconData icon, {String? hint}) =>
       InputDecoration(
@@ -1514,50 +1618,19 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
 
               // ── Route ───────────────────────────────────────────────────
               _sectionLabel('Route', Icons.alt_route_outlined),
-              DropdownButtonFormField<String>(
-                key: ValueKey('from_$_fromBranch'),
-                initialValue: _fromBranch,
-                decoration: _dec('From Branch', Icons.account_tree_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
-                borderRadius: BorderRadius.circular(10),
-                isExpanded: true,
-                items: _branches
-                    .map<DropdownMenuItem<String>>((b) => DropdownMenuItem(
-                        value: b['_id'], child: Text(b['name'])))
-                    .toList(),
-                onChanged: (v) => setState(() => _fromBranch = v),
-                validator: (v) => v == null ? 'Required' : null,
-              ),
+              _placeField(_fromCtrl, 'From', Icons.trip_origin_rounded),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: ValueKey('to_$_toBranch'),
-                initialValue: _toBranch,
-                decoration: _dec('To Branch', Icons.account_tree_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
-                borderRadius: BorderRadius.circular(10),
-                isExpanded: true,
-                items: _branches
-                    .map<DropdownMenuItem<String>>((b) => DropdownMenuItem(
-                        value: b['_id'], child: Text(b['name'])))
-                    .toList(),
-                onChanged: (v) => setState(() => _toBranch = v),
-                validator: (v) => v == null ? 'Required' : null,
-              ),
+              _placeField(_toCtrl, 'To', Icons.place_outlined),
               const SizedBox(height: 20),
 
               // ── Material ─────────────────────────────────────────────────
               _sectionLabel('Material (Optional)', Icons.inventory_2_outlined),
-              DropdownButtonFormField<String>(
-                key: ValueKey('mat_$_materialId'),
-                initialValue: _materialId,
+              SearchSelectField(
+                value: _materialId,
+                title: 'Choose material',
+                noneLabel: 'No material',
                 decoration: _dec('Material', Icons.widgets_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
-                borderRadius: BorderRadius.circular(10),
-                isExpanded: true,
-                items: _materials
-                    .map<DropdownMenuItem<String>>((m) => DropdownMenuItem(
-                        value: m['_id'], child: Text(m['name'])))
-                    .toList(),
+                options: _materialOptions,
                 onChanged: (v) => setState(() => _materialId = v),
               ),
               const SizedBox(height: 12),
@@ -1814,9 +1887,12 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
   }
 
   Future<void> _loadDropdowns() async {
-    final [bRes, mRes] = await Future.wait(
-        [ApiService.get('/branches', params: {'isActive': 'true', 'limit': '1000'}),
-         ApiService.get('/materials', params: {'isActive': 'true', 'limit': '1000'})]);
+    final [bRes, mRes] = await Future.wait([
+      ApiService.get('/branches',
+          params: {'isActive': 'true', 'limit': '1000'}),
+      ApiService.get('/materials',
+          params: {'isActive': 'true', 'limit': '1000'})
+    ]);
     if (mounted)
       setState(() {
         _branches = bRes['data'] ?? [];

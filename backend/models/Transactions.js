@@ -79,8 +79,11 @@ const transportSchema = new mongoose.Schema({
   transportName: { type: String },
   vehicleNo: { type: String, required: true },
   driverName: { type: String, required: true },
-  fromBranch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch', required: true },
-  toBranch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch', required: true },
+  // Trips run for others too, so the route is typed; older trips link branches
+  fromPlace: { type: String, trim: true, default: '' },
+  toPlace: { type: String, trim: true, default: '' },
+  fromBranch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
+  toBranch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
   material: { type: mongoose.Schema.Types.ObjectId, ref: 'Material' },
   quantity: { type: Number },
   date: { type: Date, required: true, default: Date.now },

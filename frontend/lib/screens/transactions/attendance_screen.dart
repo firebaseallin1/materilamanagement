@@ -5,7 +5,9 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/report_pdf.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/report_kit.dart';
 import '../../widgets/screen_header.dart';
 
 class AttendanceScreen extends StatefulWidget {
@@ -26,7 +28,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   DateTime? _fromDate;
   DateTime? _toDate;
   String? _filterBranchId;
-  String? _filterEmployeeId;
+
+  /// Employees picked in the filter; empty means everyone.
+  Set<String> _filterEmployeeIds = {};
+  bool _printing = false;
 
   static const _green = Color(0xFF16A34A);
 
@@ -92,11 +97,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final params = <String, String>{};
+    // Without a limit the server sends only the latest 50 records
+    final params = <String, String>{'limit': '10000'};
     if (_fromDate != null) params['from'] = _fmtDate(_fromDate!);
     if (_toDate != null) params['to'] = '${_fmtDate(_toDate!)}T23:59:59';
     if (_filterBranchId != null) params['branch'] = _filterBranchId!;
-    if (_filterEmployeeId != null) params['employee'] = _filterEmployeeId!;
+    // One employee is filtered by the server; several are filtered here
+    if (_filterEmployeeIds.length == 1) {
+      params['employee'] = _filterEmployeeIds.first;
+    }
     final res = await ApiService.get('/attendance', params: params);
     if (mounted)
       setState(() {
@@ -157,11 +166,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final fromStr = _fromDate != null ? _fmtDate(_fromDate!) : null;
     final toStr = _toDate != null ? _fmtDate(_toDate!) : null;
     var list = _items.where((i) {
+      final empId = i['employee'] is Map
+          ? i['employee']['_id']?.toString()
+          : i['employee']?.toString();
       if (!auth.isAdmin && linkedIds.isNotEmpty) {
-        final empId = i['employee'] is Map
-            ? i['employee']['_id']?.toString()
-            : i['employee']?.toString();
         if (!linkedIds.contains(empId)) return false;
+      }
+      if (_filterEmployeeIds.isNotEmpty &&
+          !_filterEmployeeIds.contains(empId)) {
+        return false;
       }
       // date-range filter using the date column's date part
       final dp = _datePart((i['date'] ?? '').toString());
@@ -181,8 +194,212 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     int c = 0;
     if (_fromDate != null || _toDate != null) c++;
     if (_filterBranchId != null) c++;
-    if (_filterEmployeeId != null) c++;
+    if (_filterEmployeeIds.isNotEmpty) c++;
     return c;
+  }
+
+  static String _empLabel(Map e) {
+    final name = e['name'] as String? ?? '';
+    final code = e['empCode'] as String?;
+    return code != null && code.isNotEmpty ? '$name ($code)' : name;
+  }
+
+  /// What the employee filter shows: everyone, one name, or a count.
+  String get _employeeFilterText {
+    if (_filterEmployeeIds.isEmpty) return 'All Employees';
+    if (_filterEmployeeIds.length == 1) {
+      final e = _employees.firstWhere(
+          (e) => e['_id'] == _filterEmployeeIds.first,
+          orElse: () => null);
+      return e == null ? '1 employee' : _empLabel(e);
+    }
+    return '${_filterEmployeeIds.length} employees';
+  }
+
+  Future<void> _pickEmployees() async {
+    final picked = await showDialog<Set<String>>(
+      context: context,
+      builder: (_) =>
+          _EmployeePicker(employees: _employees, selected: _filterEmployeeIds),
+    );
+    if (picked == null) return;
+    setState(() => _filterEmployeeIds = picked);
+    _load();
+  }
+
+  // ── PDF ────────────────────────────────────────────────────────────────────
+
+  Future<void> _printPdf() async {
+    final isAdmin = context.read<AuthService>().isAdmin;
+    final rows = [..._filtered]..sort((a, b) {
+        final n = '${a['employee']?['name'] ?? ''}'
+            .toLowerCase()
+            .compareTo('${b['employee']?['name'] ?? ''}'.toLowerCase());
+        return n != 0 ? n : '${a['date']}'.compareTo('${b['date']}');
+      });
+    if (rows.isEmpty) {
+      showSnack(context, 'There are no records to print', error: true);
+      return;
+    }
+    final day = DateFormat('d MMM yy');
+    String hrs(double h) => h == 0
+        ? '–'
+        : (h % 1 == 0 ? h.toInt().toString() : h.toStringAsFixed(1));
+
+    // Group by employee, keeping the name order
+    final groups = <String, List>{};
+    for (final r in rows) {
+      final e = r['employee'];
+      final key = e is Map ? '${e['_id']}' : '$e';
+      groups.putIfAbsent(key, () => []).add(r);
+    }
+    ({int days, int absent, double hrs, double ot, double amount}) sum(
+        List list) {
+      var days = 0, absent = 0;
+      var h = 0.0, ot = 0.0, amount = 0.0;
+      for (final r in list) {
+        final p = r['isPresent'] == true ? 8.0 : 0.0;
+        final o = ((r['otHours'] ?? 0) as num).toDouble();
+        final rate = ((r['hourRate'] ?? 0) as num).toDouble();
+        r['isPresent'] == true ? days++ : absent++;
+        h += p;
+        ot += o;
+        amount += (p + o) * rate;
+      }
+      return (days: days, absent: absent, hrs: h, ot: ot, amount: amount);
+    }
+
+    final all = sum(rows);
+    final branch = _filterBranchId == null
+        ? 'All branches'
+        : '${_branches.firstWhere((b) => b['_id'] == _filterBranchId, orElse: () => {
+              'name': ''
+            })['name']}';
+    final from = _fromDate ??
+        rows
+            .map((r) => parseDay('${r['date']}'))
+            .reduce((a, b) => a.isBefore(b) ? a : b);
+    final to = _toDate ??
+        rows
+            .map((r) => parseDay('${r['date']}'))
+            .reduce((a, b) => a.isAfter(b) ? a : b);
+
+    setState(() => _printing = true);
+    try {
+      await printReportPdf(
+        buildReportPdf(
+          title: 'Attendance',
+          from: from,
+          to: to,
+          filters: [
+            'Employees: $_employeeFilterText',
+            'Branch: $branch',
+            if (_search.trim().isNotEmpty) 'Search: "${_search.trim()}"',
+          ],
+          figures: [
+            PdfFigure('Employees', '${groups.length}'),
+            PdfFigure('Days present', '${all.days}'),
+            PdfFigure('Days absent', '${all.absent}'),
+            PdfFigure('OT hours', hrs(all.ot)),
+            if (isAdmin)
+              PdfFigure('Wages', rupees(all.amount),
+                  color: pdfGreen, strong: true),
+          ],
+          tables: [
+            if (groups.length > 1)
+              PdfTable(
+                title: 'By employee',
+                caption: plural(groups.length, 'employee'),
+                columns: [
+                  const PdfCol('Employee', flex: 3),
+                  const PdfCol('Present', width: 50, numeric: true),
+                  const PdfCol('Absent', width: 46, numeric: true),
+                  const PdfCol('Hours', width: 46, numeric: true),
+                  const PdfCol('OT hrs', width: 46, numeric: true),
+                  if (isAdmin)
+                    const PdfCol('Wages (₹)', width: 86, numeric: true),
+                ],
+                rows: [
+                  for (final g in groups.values)
+                    () {
+                      final s = sum(g);
+                      return PdfRow([
+                        _empLabel(g.first['employee'] as Map? ?? {}),
+                        '${s.days}',
+                        '${s.absent}',
+                        hrs(s.hrs),
+                        hrs(s.ot),
+                        if (isAdmin) amountOrDash(s.amount),
+                      ]);
+                    }(),
+                ],
+                total: PdfRow([
+                  'Total',
+                  '${all.days}',
+                  '${all.absent}',
+                  hrs(all.hrs),
+                  hrs(all.ot),
+                  if (isAdmin) amountOrDash(all.amount),
+                ]),
+              ),
+            for (final g in groups.values)
+              () {
+                final s = sum(g);
+                return PdfTable(
+                  title: _empLabel(g.first['employee'] as Map? ?? {}),
+                  caption: plural(g.length, 'day'),
+                  columns: [
+                    const PdfCol('Date', width: 58),
+                    const PdfCol('Branch', flex: 2),
+                    const PdfCol('Status', width: 52),
+                    const PdfCol('Hours', width: 42, numeric: true),
+                    const PdfCol('OT hrs', width: 42, numeric: true),
+                    if (isAdmin) ...const [
+                      PdfCol('Rate/hr', width: 52, numeric: true),
+                      PdfCol('Total (₹)', width: 76, numeric: true),
+                    ],
+                  ],
+                  rows: [
+                    for (final r in g)
+                      () {
+                        final present = r['isPresent'] == true;
+                        final o = ((r['otHours'] ?? 0) as num).toDouble();
+                        final rate = ((r['hourRate'] ?? 0) as num).toDouble();
+                        return PdfRow([
+                          r['date'] == null
+                              ? ''
+                              : day.format(parseDay('${r['date']}')),
+                          '${r['branch']?['name'] ?? ''}',
+                          present ? 'Present' : 'Absent',
+                          hrs(present ? 8 : 0),
+                          hrs(o),
+                          if (isAdmin) ...[
+                            amountOrDash(rate),
+                            amountOrDash(((present ? 8 : 0) + o) * rate),
+                          ],
+                        ], colors: present ? const {} : {2: pdfBrick});
+                      }(),
+                  ],
+                  total: PdfRow([
+                    'Total',
+                    '',
+                    '${s.days} present',
+                    hrs(s.hrs),
+                    hrs(s.ot),
+                    if (isAdmin) ...['', amountOrDash(s.amount)],
+                  ]),
+                );
+              }(),
+          ],
+        ),
+        name: 'Attendance_${fileDay(from)}_${fileDay(to)}',
+      );
+    } catch (e) {
+      if (mounted) {
+        showSnack(context, 'The PDF was not created: $e', error: true);
+      }
+    }
+    if (mounted) setState(() => _printing = false);
   }
 
   ({double amount, double presentHrs, double otHrs}) get _totals {
@@ -386,22 +603,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         ],
         const Spacer(),
         if (isAdmin)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          decoration: BoxDecoration(
-            color: _green,
-            borderRadius: BorderRadius.circular(8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: _green,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(children: [
+              const Icon(Icons.currency_rupee_rounded,
+                  size: 13, color: Colors.white),
+              Text(fmt.format(t.amount),
+                  style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white)),
+            ]),
           ),
-          child: Row(children: [
-            const Icon(Icons.currency_rupee_rounded,
-                size: 13, color: Colors.white),
-            Text(fmt.format(t.amount),
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white)),
-          ]),
-        ),
       ]),
     );
   }
@@ -427,40 +644,34 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final hasFilter = _activeFilterCount > 0;
 
     final filters = Row(children: [
-      // Employee dropdown
-      _filterBox(
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String?>(
-            value: _filterEmployeeId,
-            hint: const Text('All Employees',
-                style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
-            isDense: true,
-            isExpanded: true,
-            icon: const Icon(Icons.expand_more_rounded,
+      // Employees: pick one or several
+      InkWell(
+        onTap: _employees.isEmpty ? null : _pickEmployees,
+        borderRadius: BorderRadius.circular(7),
+        child: _filterBox(
+          active: _filterEmployeeIds.isNotEmpty,
+          child: Row(children: [
+            Icon(Icons.people_outline_rounded,
+                size: 15,
+                color: _filterEmployeeIds.isNotEmpty
+                    ? const Color(0xFF16A34A)
+                    : const Color(0xFF6B7280)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(_employeeFilterText,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: _filterEmployeeIds.isNotEmpty
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                      color: _filterEmployeeIds.isNotEmpty
+                          ? const Color(0xFF166534)
+                          : const Color(0xFF10241A))),
+            ),
+            const Icon(Icons.expand_more_rounded,
                 size: 15, color: Color(0xFF6B7280)),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
-            borderRadius: BorderRadius.circular(8),
-            items: [
-              const DropdownMenuItem(value: null, child: Text('All Employees')),
-              ..._employees.map((e) {
-                final active = e['isActive'] ?? true;
-                final name = e['name'] as String? ?? '';
-                final code = e['empCode'] as String?;
-                final label =
-                    code != null && code.isNotEmpty ? '$name ($code)' : name;
-                return DropdownMenuItem(
-                  value: e['_id'] as String,
-                  child: Text(active ? label : '$label (Inactive)',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: active ? null : Colors.grey)),
-                );
-              }),
-            ],
-            onChanged: (v) {
-              setState(() => _filterEmployeeId = v);
-              _load();
-            },
-          ),
+          ]),
         ),
       ),
       const SizedBox(width: 8),
@@ -528,7 +739,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               _fromDate = null;
               _toDate = null;
               _filterBranchId = null;
-              _filterEmployeeId = null;
+              _filterEmployeeIds = {};
             });
             _load();
           },
@@ -562,6 +773,29 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         child: Text('${_filtered.length} rows',
             style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
       ),
+      const SizedBox(width: 8),
+      SizedBox(
+        height: 34,
+        child: OutlinedButton.icon(
+          onPressed:
+              _loading || _printing || _filtered.isEmpty ? null : _printPdf,
+          icon: _printing
+              ? const SizedBox(
+                  width: 13,
+                  height: 13,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.picture_as_pdf_outlined, size: 15),
+          label: Text(_printing ? 'Creating PDF' : 'PDF',
+              style: const TextStyle(fontSize: 12)),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF166534),
+            side: const BorderSide(color: Color(0xFF86EFAC)),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+          ),
+        ),
+      ),
       // The header already shows a compact add button on phones
     ]);
 
@@ -573,13 +807,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 
-  Widget _filterBox({required Widget child}) => Container(
+  Widget _filterBox({required Widget child, bool active = false}) => Container(
         height: 34,
-        constraints: const BoxConstraints(minWidth: 120, maxWidth: 170),
+        constraints: const BoxConstraints(minWidth: 120, maxWidth: 190),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: const Color(0xFFD1D5DB)),
+          color: active ? const Color(0xFFF0FDF4) : Colors.white,
+          border: Border.all(
+              color:
+                  active ? const Color(0xFF86EFAC) : const Color(0xFFD1D5DB)),
           borderRadius: BorderRadius.circular(7),
         ),
         child: Center(child: child),
@@ -1428,4 +1664,114 @@ class _AttendanceFormPanelState extends State<AttendanceFormPanel> {
                 fontWeight: FontWeight.w600,
                 color: Color(0xFF166534))),
       ]);
+}
+
+/// Pick one or several employees for the attendance filter.
+/// Returns the chosen ids; an empty set means everyone.
+class _EmployeePicker extends StatefulWidget {
+  final List employees;
+  final Set<String> selected;
+  const _EmployeePicker({required this.employees, required this.selected});
+  @override
+  State<_EmployeePicker> createState() => _EmployeePickerState();
+}
+
+class _EmployeePickerState extends State<_EmployeePicker> {
+  late final Set<String> _picked = {...widget.selected};
+  String _query = '';
+
+  List get _shown {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return widget.employees;
+    return widget.employees
+        .where((e) => '${e['name'] ?? ''} ${e['empCode'] ?? ''}'
+            .toLowerCase()
+            .contains(q))
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _shown;
+    final shownIds = [for (final e in shown) e['_id'] as String];
+    final allShownPicked =
+        shownIds.isNotEmpty && shownIds.every(_picked.contains);
+    return AlertDialog(
+      title: const Text('Choose employees'),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      content: SizedBox(
+        width: 380,
+        height: 440,
+        child: Column(children: [
+          TextField(
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Search name or code',
+              prefixIcon: Icon(Icons.search_rounded, size: 18),
+              isDense: true,
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: allShownPicked,
+            title: Text(
+                _query.trim().isEmpty ? 'Select all' : 'Select all shown',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            onChanged: shownIds.isEmpty
+                ? null
+                : (v) => setState(() => v == true
+                    ? _picked.addAll(shownIds)
+                    : _picked.removeAll(shownIds)),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: shown.isEmpty
+                ? const Center(child: Text('No employee matches'))
+                : ListView.builder(
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) {
+                      final e = shown[i];
+                      final id = e['_id'] as String;
+                      final active = e['isActive'] ?? true;
+                      final code = e['empCode'] as String?;
+                      return CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: _picked.contains(id),
+                        title: Text('${e['name'] ?? ''}',
+                            style:
+                                TextStyle(color: active ? null : Colors.grey)),
+                        subtitle: code == null || code.isEmpty
+                            ? (active ? null : const Text('Inactive'))
+                            : Text(active ? code : '$code, inactive'),
+                        onChanged: (v) => setState(() =>
+                            v == true ? _picked.add(id) : _picked.remove(id)),
+                      );
+                    },
+                  ),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, <String>{}),
+          child: const Text('All employees'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _picked),
+          child: Text(_picked.isEmpty
+              ? 'Show everyone'
+              : 'Show ${_picked.length == 1 ? '1 employee' : '${_picked.length} employees'}'),
+        ),
+      ],
+    );
+  }
 }

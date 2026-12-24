@@ -38,7 +38,8 @@ const loadLedger = async (transporters) => {
       vehicleCount.set(p, counts);
     }
     if (!(doc.cost > 0)) return;
-    const route = [doc.fromBranch?.name, doc.toBranch?.name].filter(Boolean).join(' to ');
+    const route = [doc.fromPlace || doc.fromBranch?.name, doc.toPlace || doc.toBranch?.name]
+      .filter(Boolean).join(' to ');
     trips.push({
       _id: doc._id,
       transporter: id,

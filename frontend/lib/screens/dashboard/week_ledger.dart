@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common_widgets.dart';
+import '../transactions/transport_screen.dart' show transportPlace;
 import 'dashboard_home.dart' show numOf, rupees, units, SectionTitle;
 
 typedef _Cell = String Function(dynamic row);
@@ -91,8 +92,8 @@ class WeekLedger extends StatelessWidget {
         _Col('Date', 80, _day),
         _Col('Vehicle', 130, (r) => _s(r['vehicleNo']), strong: true),
         _Col('Driver', 140, (r) => _s(r['driverName'])),
-        _Col('From', 130, (r) => _named(r['fromBranch'])),
-        _Col('To', 130, (r) => _named(r['toBranch'])),
+        _Col('From', 130, (r) => _s(transportPlace(r, from: true))),
+        _Col('To', 130, (r) => _s(transportPlace(r, from: false))),
         _Col('Cost', 100, (r) => r['cost'] == null ? '–' : rupees(cost(r)),
             strong: true),
       ]),
@@ -105,14 +106,16 @@ class WeekLedger extends StatelessWidget {
                   '${moves!.where((r) => r['type'] == 'out').length} out',
           AppColors.green,
           moves,
-          (_) => 1, [
-        _Col('Date', 80, _day),
-        _Col('Material', 170, (r) => _named(r['material']), strong: true),
-        _Col('Branch', 150, (r) => _named(r['branch'])),
-        _Col('Type', 70, (r) => _s(r['type'])),
-        _Col('Quantity', 100, (r) => units(numOf(r['quantity'])), strong: true),
-        _Col('Remarks', 200, (r) => _s(r['remarks'])),
-      ]),
+          (_) => 1,
+          [
+            _Col('Date', 80, _day),
+            _Col('Material', 170, (r) => _named(r['material']), strong: true),
+            _Col('Branch', 150, (r) => _named(r['branch'])),
+            _Col('Type', 70, (r) => _s(r['type'])),
+            _Col('Quantity', 100, (r) => units(numOf(r['quantity'])),
+                strong: true),
+            _Col('Remarks', 200, (r) => _s(r['remarks'])),
+          ]),
     ];
   }
 

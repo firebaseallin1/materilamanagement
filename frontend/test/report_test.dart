@@ -10,6 +10,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intl/intl.dart';
 import 'package:mms_app/screens/reports/account_report_screen.dart';
+import 'package:mms_app/screens/transactions/attendance_screen.dart';
+import 'package:mms_app/screens/transactions/transport_screen.dart';
 import 'package:mms_app/screens/reports/attendance_report_screen.dart';
 import 'package:mms_app/screens/reports/expense_report_screen.dart';
 import 'package:mms_app/screens/reports/profit_loss_screen.dart';
@@ -219,6 +221,16 @@ final _data = <String, Object>{
       'earnings': 3000,
       'previousOutstanding': 0
     },
+  ],
+  '/materials': [
+    {'_id': 'm1', 'name': 'Cement', 'unit': 'bags'},
+    {'_id': 'm2', 'name': 'TMT Steel 12mm', 'unit': 'kg'},
+    {'_id': 'm3', 'name': 'M Sand', 'unit': 'units'},
+  ],
+  '/employees': [
+    _emp1,
+    _emp2,
+    {'_id': 'e3', 'name': 'Ravi P', 'empCode': 'E031'}
   ],
   '/users': [
     {'_id': 'u1', 'name': 'Kannan', 'userId': 'kannan'},
@@ -471,6 +483,103 @@ void main() {
       '9 Lintel G.F 100.0',
     ]);
     expect(lines.fold(0.0, (s, l) => s + l.amount), 14400 + 5000);
+  });
+
+  testWidgets('attendance filters several employees and offers a PDF',
+      (tester) async {
+    await http.runWithClient(() async {
+      await _pump(tester, const AttendanceScreen(), _wide);
+      expect(tester.takeException(), isNull);
+      final all = find.textContaining('Murugan K').evaluate().length;
+      expect(all, greaterThan(0));
+      expect(find.text('PDF'), findsOneWidget);
+
+      await tester.tap(find.text('All Employees'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose employees'), findsOneWidget);
+      Finder inDialog(String t) =>
+          find.descendant(of: find.byType(AlertDialog), matching: find.text(t));
+      await tester.tap(inDialog('Selvi R'));
+      await tester.tap(inDialog('Ravi P'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show 2 employees'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 employees'), findsOneWidget);
+      expect(find.textContaining('Murugan K'), findsNothing);
+      expect(find.textContaining('Selvi R'), findsWidgets);
+      await _shot(tester, 'attendance_screen_multi');
+    }, _server);
+  });
+
+  test('a place links its branch only when it names one', () {
+    final branches = [
+      {'_id': 'b1', 'name': 'Saibaba Colony'},
+      {'_id': 'b2', 'name': 'Vilankurichi Yard'},
+    ];
+    expect(branchIdFor('Saibaba Colony', branches), 'b1');
+    expect(branchIdFor('  saibaba   colony ', branches), 'b1');
+    expect(branchIdFor('gandhipuram', branches), isNull);
+    expect(branchIdFor('Saibaba', branches), isNull);
+    expect(branchIdFor('', branches), isNull);
+  });
+
+  test('a trip shows its typed place, or an older trip its branch', () {
+    expect(transportPlace({'fromPlace': ' Ukkadam yard '}, from: true),
+        'Ukkadam yard');
+    expect(
+        transportPlace({
+          'fromPlace': '',
+          'toBranch': {'name': 'Saibaba Colony'}
+        }, from: false),
+        'Saibaba Colony');
+    expect(transportPlace({}, from: true, empty: '—'), '—');
+  });
+
+  testWidgets('transport form takes any typed place and suggests branches',
+      (tester) async {
+    await http.runWithClient(() async {
+      await _pump(
+          tester,
+          Scaffold(
+              body: TransportFormPanel(item: const {
+            'vehicleNo': 'TN 38 AB 1234',
+            'driverName': 'Mani',
+            'fromBranch': {'_id': 'b1', 'name': 'Saibaba Colony'},
+            'toPlace': 'Customer site, Annur',
+            'date': '2026-12-20T00:00:00.000Z',
+          }, onSaved: () {})),
+          _phone);
+      expect(tester.takeException(), isNull);
+      // An older trip opens with its branch name as the typed place
+      expect(find.text('Saibaba Colony'), findsOneWidget);
+      expect(find.text('Customer site, Annur'), findsOneWidget);
+      expect(find.byType(DropdownButtonFormField<String>).evaluate().length,
+          lessThan(3)); // only transporter and material remain
+      final to = find.widgetWithText(TextFormField, 'Customer site, Annur');
+      await tester.enterText(to, 'Vilan');
+      await tester.pumpAndSettle();
+      expect(find.text('Vilankurichi Yard'), findsOneWidget);
+      await _shot(tester, 'transport_form');
+      await tester.tap(find.text('Vilankurichi Yard'));
+      await tester.pumpAndSettle();
+
+      // Material is picked from a searchable list
+      await tester.tap(find.text('Material'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose material'), findsOneWidget);
+      expect(find.text('Cement'), findsOneWidget);
+      await tester.enterText(
+          find.descendant(
+              of: find.byType(AlertDialog), matching: find.byType(TextField)),
+          'steel');
+      await tester.pumpAndSettle();
+      expect(find.text('Cement'), findsNothing);
+      await _shot(tester, 'transport_material_search');
+      await tester.tap(find.text('TMT Steel 12mm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose material'), findsNothing);
+      expect(find.text('TMT Steel 12mm'), findsOneWidget);
+    }, _server);
   });
 
   testWidgets('profit and loss adds up', (tester) async {
