@@ -26,6 +26,7 @@ const kAllScreens = [
   ScreenDef('employees',   'Employees',         'Masters'),
   ScreenDef('users',       'Users',             'Admin'),
   ScreenDef('reports',      'Mesr vs Payments',  'Reports'),
+  ScreenDef('villa_report',  'Villa Report',      'Reports'),
   ScreenDef('profit_loss',    'Profit & Loss',   'Reports'),
   ScreenDef('account_report',    'Account Report',    'Reports'),
   ScreenDef('vendor_statement',  'Vendor Statement',  'Reports'),

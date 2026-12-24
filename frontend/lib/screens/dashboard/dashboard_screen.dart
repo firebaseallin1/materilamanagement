@@ -20,6 +20,7 @@ import '../reports/attendance_report_screen.dart';
 import '../reports/expense_report_screen.dart';
 import '../reports/profit_loss_screen.dart';
 import '../reports/reports_screen.dart';
+import '../reports/villa_report_screen.dart';
 import '../reports/vendor_statement_screen.dart';
 import '../transactions/advance_screen.dart';
 import '../transactions/attendance_screen.dart';
@@ -99,6 +100,8 @@ final _dests = <_Dest>[
       () => const OutstandingScreen(), hidden: true),
   _Dest('reports', 'Reports', 'Mesr vs Payments', Icons.bar_chart_outlined,
       () => const ReportsScreen()),
+  _Dest('villa_report', 'Reports', 'Villa Report', Icons.villa_outlined,
+      () => const VillaReportScreen()),
   _Dest('profit_loss', 'Reports', 'Profit & Loss',
       Icons.account_balance_outlined, () => const ProfitLossScreen()),
   _Dest('account_report', 'Reports', 'Account Report', Icons.receipt_outlined,

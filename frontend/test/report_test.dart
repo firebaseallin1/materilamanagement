@@ -14,6 +14,7 @@ import 'package:mms_app/screens/reports/expense_report_screen.dart';
 import 'package:mms_app/screens/reports/profit_loss_screen.dart';
 import 'package:mms_app/screens/reports/reports_screen.dart';
 import 'package:mms_app/screens/reports/vendor_statement_screen.dart';
+import 'package:mms_app/screens/reports/villa_report_screen.dart';
 import 'package:mms_app/services/auth_service.dart';
 import 'package:mms_app/services/report_pdf.dart';
 import 'package:mms_app/theme/app_theme.dart';
@@ -60,6 +61,10 @@ final _data = <String, Object>{
   '/measurements': [
     {'dcNo': 'DC-2291', 'totalAmount': 128450, 'location': 'Vadavalli', 'villaNo': 'Villa 12', 'date': _w(1)},
     {'dcNo': 'DC-2296', 'totalAmount': 96320, 'location': 'Thudiyalur', 'site': 'Block B', 'date': _w(2)},
+    // Villa 5 is the sample villa sheet: 4 lines, ₹84,433.80
+    {'dcNo': 'DC-101', 'amount': 55, 'totalAmount': 23038.4, 'villaNo': 'Villa 5', 'date': _w(0), 'rows': [{'type': 'inside', 'total': 418.88, 'measurementTypeName': 'Footing'}]},
+    {'dcNo': 'DC-102', 'amount': 55, 'totalAmount': 37612.85, 'villaNo': 'villa 5 ', 'date': _w(1), 'rows': [{'type': 'inside', 'total': 683.87, 'measurementTypeName': 'Plinth beam'}]},
+    {'dcNo': 'DC-103', 'amount': 55, 'totalAmount': 23782.55, 'villaNo': 'Villa 5', 'date': _w(2), 'rows': [{'type': 'inside', 'total': 342.25, 'measurementTypeName': 'Column covering'}, {'type': 'inside', 'total': 90.16, 'measurementTypeName': 'Basement beam'}]},
   ],
   '/attendance': [
     for (var i = 0; i <= _today.weekday % 7; i++) ...[
@@ -170,6 +175,7 @@ void main() {
     'measurements': () => const ReportsScreen(),
     'vendor': () => const VendorStatementScreen(),
     'attendance': () => const AttendanceReportScreen(),
+    'villa': () => const VillaReportScreen(),
   };
 
   for (final e in screens.entries) {
@@ -183,6 +189,40 @@ void main() {
       });
     }
   }
+
+  testWidgets('villa report lists every DC of the villa with its total',
+      (tester) async {
+    await http.runWithClient(() async {
+      await _pump(tester, const VillaReportScreen(), _wide);
+      // Villa 5 sorts before Villa 12, and 'villa 5 ' is the same villa
+      expect(find.text('Villa 5'), findsWidgets);
+      expect(find.text('DC-103'), findsNWidgets(2));
+      expect(find.text('Footing'), findsOneWidget);
+      expect(find.text('₹84,433.80'), findsWidgets);
+      expect(find.text('1,535.16'), findsWidgets);
+    }, _server);
+  });
+
+  test('openings come off a one-type DC, or get their own line', () {
+    final lines = villaLines([
+      {'dcNo': '9', 'amount': 50, 'floor': 'G.F', 'date': '2026-12-02', 'rows': [
+        {'type': 'inside', 'total': 120, 'measurementTypeName': 'Lintel'},
+        {'type': 'open', 'total': 20},
+      ]},
+      {'dcNo': '8', 'amount': 60, 'date': '2026-12-01', 'rows': [
+        {'type': 'inside', 'total': 200, 'measurementTypeName': 'Roof slab'},
+        {'type': 'inside', 'total': 50, 'measurementTypeName': 'Sunshade'},
+        {'type': 'open', 'total': 10},
+      ]},
+    ]);
+    expect([for (final l in lines) '${l.dcNo} ${l.description} ${l.qty}'], [
+      '8 Roof slab 200.0',
+      '8 Sunshade 50.0',
+      '8 Less openings -10.0',
+      '9 Lintel G.F 100.0',
+    ]);
+    expect(lines.fold(0.0, (s, l) => s + l.amount), 14400 + 5000);
+  });
 
   testWidgets('profit and loss adds up', (tester) async {
     await http.runWithClient(() async {
