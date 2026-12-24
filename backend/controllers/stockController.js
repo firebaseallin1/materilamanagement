@@ -117,6 +117,7 @@ exports.create = async (req, res) => {
       material, branch, fromBranch, toBranch, quantity, date, remarks,
       transportName, driverName, vehicleName, distance, cost,
     } = req.body;
+    const transporter = req.body.transporter || undefined;
 
     // ── STORE STOCK ──────────────────────────────────────────────────────────
     if (transactionType === 'store') {
@@ -155,7 +156,7 @@ exports.create = async (req, res) => {
     const common = {
       material, transactionType: 'stock_move', fromBranch, toBranch, transferRef,
       quantity, date: date || new Date(), remarks,
-      transportName, driverName, vehicleName, distance, cost,
+      transporter, transportName, driverName, vehicleName, distance, cost,
       createdBy: req.user.id,
     };
 
@@ -191,6 +192,7 @@ exports.update = async (req, res) => {
       if (date           !== undefined) updates.date           = date;
       if (remarks        !== undefined) updates.remarks        = remarks;
       if (transportName  !== undefined) updates.transportName  = transportName;
+      if (req.body.transporter !== undefined) updates.transporter = req.body.transporter || null;
       if (driverName     !== undefined) updates.driverName     = driverName;
       if (vehicleName    !== undefined) updates.vehicleName    = vehicleName;
       if (distance       !== undefined) updates.distance       = distance;

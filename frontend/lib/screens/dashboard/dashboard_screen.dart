@@ -13,6 +13,7 @@ import '../masters/location_screen.dart';
 import '../masters/measurement_type_screen.dart';
 import '../masters/user_category_screen.dart';
 import '../masters/user_screen.dart';
+import '../masters/transporter_screen.dart';
 import '../masters/vendor_screen.dart';
 import '../reports/account_report_screen.dart';
 import '../reports/attendance_report_screen.dart';
@@ -88,6 +89,8 @@ final _dests = <_Dest>[
       () => const MaterialScreen()),
   _Dest('vendors', 'Masters', 'Vendors', Icons.storefront_outlined,
       () => const VendorScreen()),
+  _Dest('transporters', 'Masters', 'Transporters',
+      Icons.local_shipping_outlined, () => const TransporterScreen()),
   _Dest('employees', 'Masters', 'Employees', Icons.badge_outlined,
       () => const EmployeeScreen()),
   _Dest('users', 'Masters', 'Users', Icons.people_outline,
@@ -102,6 +105,9 @@ final _dests = <_Dest>[
       () => const AccountReportScreen()),
   _Dest('vendor_statement', 'Reports', 'Vendor Statement',
       Icons.description_outlined, () => const VendorStatementScreen()),
+  _Dest('transport_statement', 'Reports', 'Transport Statement',
+      Icons.receipt_long_outlined,
+      () => const VendorStatementScreen(transport: true)),
   _Dest('expense_report', 'Reports', 'Expense Report', Icons.money_off_rounded,
       () => const ExpenseReportScreen()),
   _Dest('attendance_report', 'Reports', 'Attendance Report',

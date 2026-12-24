@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/transporter_field.dart';
 import '../../widgets/screen_header.dart';
 
 // ── Shell ─────────────────────────────────────────────────────────────────────
@@ -2381,7 +2382,8 @@ class _StockFormPanelState extends State<StockFormPanel> {
   String? _materialId;
   final _qtyCtrl = TextEditingController();
   final _remarksCtrl = TextEditingController();
-  final _transportNameCtrl = TextEditingController();
+  String? _transporterId;
+  String _transportName = '';
   final _driverNameCtrl = TextEditingController();
   final _vehicleNameCtrl = TextEditingController();
   final _distanceCtrl = TextEditingController();
@@ -2415,7 +2417,9 @@ class _StockFormPanelState extends State<StockFormPanel> {
         _isEditingMove = true;
         _fromBranchId = e['fromBranch']?['_id'] as String?;
         _toBranchId = e['toBranch']?['_id'] as String?;
-        _transportNameCtrl.text = (e['transportName'] ?? '') as String;
+        final t = e['transporter'];
+        _transporterId = t is Map ? t['_id'] as String? : t as String?;
+        _transportName = (e['transportName'] ?? '') as String;
         _driverNameCtrl.text = (e['driverName'] ?? '') as String;
         _vehicleNameCtrl.text = (e['vehicleName'] ?? '') as String;
         _distanceCtrl.text = e['distance'] != null ? '${e['distance']}' : '';
@@ -2428,7 +2432,6 @@ class _StockFormPanelState extends State<StockFormPanel> {
   void dispose() {
     _qtyCtrl.dispose();
     _remarksCtrl.dispose();
-    _transportNameCtrl.dispose();
     _driverNameCtrl.dispose();
     _vehicleNameCtrl.dispose();
     _distanceCtrl.dispose();
@@ -2522,7 +2525,8 @@ class _StockFormPanelState extends State<StockFormPanel> {
         'quantity': qty,
         'date': _date.toIso8601String(),
         'remarks': _remarksCtrl.text.trim(),
-        'transportName': _transportNameCtrl.text.trim(),
+        'transporter': _transporterId,
+        'transportName': _transportName,
         'driverName': _driverNameCtrl.text.trim(),
         'vehicleName': _vehicleNameCtrl.text.trim(),
         'distance': _distanceCtrl.text.trim().isNotEmpty
@@ -2865,10 +2869,17 @@ class _StockFormPanelState extends State<StockFormPanel> {
                                           color: Color(0xFF9E9E9E))),
                                 ]),
                                 const SizedBox(height: 10),
-                                TextFormField(
-                                  controller: _transportNameCtrl,
-                                  decoration: _dec('Transport Name',
+                                TransporterField(
+                                  id: _transporterId,
+                                  name: _transportName,
+                                  // A trip cost is owed to someone
+                                  required: _costCtrl.text.trim().isNotEmpty,
+                                  decoration: _dec('Transporter',
                                       Icons.business_outlined),
+                                  onChanged: (t) => setState(() {
+                                    _transporterId = t?['_id'] as String?;
+                                    _transportName = '${t?['name'] ?? ''}';
+                                  }),
                                 ),
                                 const SizedBox(height: 10),
                                 Row(children: [
@@ -2903,6 +2914,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
                                     child: TextFormField(
                                       controller: _costCtrl,
                                       keyboardType: TextInputType.number,
+                                      onChanged: (_) => setState(() {}),
                                       decoration: _dec('Cost (₹)',
                                           Icons.currency_rupee_rounded),
                                     ),

@@ -96,7 +96,20 @@ const vendorSchema = new mongoose.Schema({
   createdBy:      { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 
+// Transporter (lorry / vehicle owner we pay for trips)
+const transporterSchema = new mongoose.Schema({
+  name:           { type: String, required: true, trim: true },
+  contactPerson:  { type: String, trim: true, default: '' },
+  phone:          { type: String, trim: true, default: '' },
+  address:        { type: String, trim: true, default: '' },
+  // Owed to the transporter before the first trip here; negative = paid in advance
+  openingBalance: { type: Number, default: 0 },
+  isActive:       { type: Boolean, default: true },
+  createdBy:      { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+}, { timestamps: true });
+
 module.exports = {
+  Transporter: mongoose.model('Transporter', transporterSchema),
   Vendor: mongoose.model('Vendor', vendorSchema),
   Location: mongoose.model('Location', locationSchema),
   Branch: mongoose.model('Branch', branchSchema),

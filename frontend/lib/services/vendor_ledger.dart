@@ -60,6 +60,7 @@ class VendorLedger {
       final note = (r['description'] ?? '').toString().trim();
       final (type, fallback) = switch (r['kind']) {
         'purchase' => ('Purchase', 'Purchase'),
+        'trip' => ('Trip', 'Transport charges'),
         'payment' => (
             'Payment',
             kPaymentModes[r['paymentMode']] ?? 'Payment'
@@ -81,7 +82,8 @@ class VendorLedger {
         n(r['credit']),
       ));
     }
-    return VendorLedger._(d['vendor'] as Map, n(d['opening']),
+    // Transporter statements name the account "party"
+    return VendorLedger._((d['vendor'] ?? d['party']) as Map, n(d['opening']),
         n(d['totalDebit']), n(d['totalCredit']), n(d['closing']), lines);
   }
 

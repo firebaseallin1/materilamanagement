@@ -16,6 +16,7 @@ const stockSchema = new mongoose.Schema({
   // Links the two ledger records created by one stock_move event
   transferRef:     { type: String, index: true },
   // Transport details (for stock_move)
+  transporter:     { type: mongoose.Schema.Types.ObjectId, ref: 'Transporter' },
   transportName:   { type: String },
   driverName:      { type: String },
   vehicleName:     { type: String },
@@ -74,6 +75,7 @@ const attendanceSchema = new mongoose.Schema({
 
 // Transport
 const transportSchema = new mongoose.Schema({
+  transporter: { type: mongoose.Schema.Types.ObjectId, ref: 'Transporter', index: true },
   transportName: { type: String },
   vehicleNo: { type: String, required: true },
   driverName: { type: String, required: true },
@@ -131,6 +133,7 @@ const paymentSchema = new mongoose.Schema({
   thisWeekOutstanding: { type: Number, default: 0 },
   // Transport-specific
   vehicleNo: { type: String },
+  transporter: { type: mongoose.Schema.Types.ObjectId, ref: 'Transporter', index: true },
   // Expense payment linkage
   expenseIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Expense' }],
   // Measurement payment linkage

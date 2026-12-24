@@ -9,9 +9,11 @@ import '../../widgets/screen_header.dart';
 import '../transactions/vendor_entry_screen.dart' show VendorFilters;
 
 /// One vendor's ledger, in the same layout as the statement vendors send, so
-/// the two can be compared line by line.
+/// the two can be compared line by line. With [transport], the same sheet
+/// for one transporter: trip charges and payments.
 class VendorStatementScreen extends StatefulWidget {
-  const VendorStatementScreen({super.key});
+  final bool transport;
+  const VendorStatementScreen({super.key, this.transport = false});
   @override
   State<VendorStatementScreen> createState() => _VendorStatementScreenState();
 }
@@ -25,6 +27,9 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
   DateTime _to = DateUtils.dateOnly(DateTime.now());
   int _request = 0;
 
+  bool get _t => widget.transport;
+  String get _path => _t ? '/transporters' : '/vendors';
+
   @override
   void initState() {
     super.initState();
@@ -35,7 +40,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
     final request = ++_request;
     setState(() => _loading = true);
     String? error;
-    final list = await ApiService.get('/vendors');
+    final list = await ApiService.get(_path);
     if (list['success'] == true) {
       _vendors = list['data'] ?? [];
       _vendorId ??= _vendors.isEmpty ? null : _vendors.first['_id'];
@@ -44,7 +49,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
     }
     VendorLedger? ledger;
     if (error == null && _vendorId != null) {
-      final res = await ApiService.get('/vendors/$_vendorId/statement',
+      final res = await ApiService.get('$_path/$_vendorId/statement',
           params: {'from': isoDay(_from), 'to': isoDay(_to)});
       if (res['success'] == true) {
         ledger = VendorLedger.fromJson(res['data'] as Map);
@@ -83,10 +88,13 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
       backgroundColor: AppColors.paper,
       body: Column(children: [
         ScreenHeader(
-            title: 'Vendor Statement',
-            subtitle: 'Bills, payments and balance for one vendor',
+            title: _t ? 'Transport Statement' : 'Vendor Statement',
+            subtitle: _t
+                ? 'Trips, payments and balance for one transporter'
+                : 'Bills, payments and balance for one vendor',
             onRefresh: _load),
         VendorFilters(
+          label: _t ? 'Transporter' : 'Vendor',
           vendors: _vendors,
           vendorId: _vendorId,
           from: _from,
@@ -104,10 +112,13 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
               : _error != null
                   ? EmptyState(message: _error!, icon: Icons.cloud_off_rounded)
                   : ledger == null
-                      ? const EmptyState(
-                          icon: Icons.storefront_outlined,
-                          message:
-                              'No vendors yet. Add one under Masters, Vendors.')
+                      ? EmptyState(
+                          icon: _t
+                              ? Icons.local_shipping_outlined
+                              : Icons.storefront_outlined,
+                          message: _t
+                              ? 'No transporters yet. Add one under Masters, Transporters.'
+                              : 'No vendors yet. Add one under Masters, Vendors.')
                       : SingleChildScrollView(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                           child: Center(
@@ -116,7 +127,7 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                               child: Column(children: [
                                 _summary(ledger),
                                 const SizedBox(height: 12),
-                                _Sheet(ledger, _from, _to),
+                                _Sheet(ledger, _from, _to, transport: _t),
                               ]),
                             ),
                           ),
@@ -151,7 +162,8 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
 class _Sheet extends StatelessWidget {
   final VendorLedger ledger;
   final DateTime from, to;
-  const _Sheet(this.ledger, this.from, this.to);
+  final bool transport;
+  const _Sheet(this.ledger, this.from, this.to, {this.transport = false});
 
   static const _strong = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
   static const _plain = TextStyle(fontSize: 15);
@@ -204,9 +216,12 @@ class _Sheet extends StatelessWidget {
                   l.particulars, l.type, l.number, _amount(l.debit),
                   _amount(l.credit)),
             if (ledger.lines.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Text('No bills or payments in these dates.',
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Text(
+                    transport
+                        ? 'No trips or payments in these dates.'
+                        : 'No bills or payments in these dates.',
                     style: _plain),
               ),
             const Divider(height: 12),
@@ -221,8 +236,12 @@ class _Sheet extends StatelessWidget {
                 money(ledger.grandTotal),
                 style: _strong),
             const SizedBox(height: 12),
-            const Text('Debit is what the vendor billed. Credit is what we paid.',
-                textAlign: TextAlign.center, style: _small),
+            Text(
+                transport
+                    ? 'Debit is what the trips cost. Credit is what we paid.'
+                    : 'Debit is what the vendor billed. Credit is what we paid.',
+                textAlign: TextAlign.center,
+                style: _small),
           ]),
         );
       });

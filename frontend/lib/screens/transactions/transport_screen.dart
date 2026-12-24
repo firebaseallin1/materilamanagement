@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/transporter_field.dart';
 import '../../widgets/screen_header.dart';
 
 const _trpTeal = Color(0xFF0D9488);
@@ -1269,7 +1270,8 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
   final _formKey = GlobalKey<FormState>();
   List _branches = [], _materials = [];
   String? _fromBranch, _toBranch, _materialId;
-  final _transportNameCtrl = TextEditingController();
+  String? _transporterId;
+  String _transportName = '';
   final _vehicleCtrl = TextEditingController();
   final _driverCtrl = TextEditingController();
   final _qtyCtrl = TextEditingController();
@@ -1288,7 +1290,9 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
       _fromBranch = e['fromBranch']?['_id'];
       _toBranch = e['toBranch']?['_id'];
       _materialId = e['material']?['_id'];
-      _transportNameCtrl.text = e['transportName'] ?? '';
+      final t = e['transporter'];
+      _transporterId = t is Map ? t['_id'] : t as String?;
+      _transportName = e['transportName'] ?? '';
       _vehicleCtrl.text = e['vehicleNo'] ?? '';
       _driverCtrl.text = e['driverName'] ?? '';
       _qtyCtrl.text = '${e['quantity'] ?? ''}';
@@ -1301,7 +1305,6 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
 
   @override
   void dispose() {
-    _transportNameCtrl.dispose();
     _vehicleCtrl.dispose();
     _driverCtrl.dispose();
     _qtyCtrl.dispose();
@@ -1326,7 +1329,8 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     final body = {
-      'transportName': _transportNameCtrl.text.trim(),
+      'transporter': _transporterId,
+      'transportName': _transportName,
       'vehicleNo': _vehicleCtrl.text.trim(),
       'driverName': _driverCtrl.text.trim(),
       'fromBranch': _fromBranch,
@@ -1477,11 +1481,14 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
               // ── Transport / Vehicle ─────────────────────────────────────
               _sectionLabel(
                   'Transport & Vehicle', Icons.local_shipping_outlined),
-              TextFormField(
-                controller: _transportNameCtrl,
-                decoration: _dec('Transport Name', Icons.business_outlined,
-                    hint: 'e.g. KPS Transport'),
-                validator: (v) => v!.trim().isEmpty ? 'Required' : null,
+              TransporterField(
+                id: _transporterId,
+                name: _transportName,
+                decoration: _dec('Transporter', Icons.business_outlined),
+                onChanged: (t) => setState(() {
+                  _transporterId = t?['_id'];
+                  _transportName = '${t?['name'] ?? ''}';
+                }),
               ),
               const SizedBox(height: 12),
               Row(children: [

@@ -1764,12 +1764,11 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
   double _laborPrevWeekOutstanding = 0.0;
   final _payableCtrl = TextEditingController();
 
-  // Transport payment state
-  List _transportItems = [];
+  // Transport payment state: pay one transporter against their balance
+  List _transporters = [];
   bool _transportLoading = false;
-  late DateTime _transportFrom;
-  late DateTime _transportTo;
-  final Set<String> _selectedVehicles = {};
+  String? _transportError;
+  String? _transporterId;
   final _transportPayableCtrl = TextEditingController();
 
   // Expense payment state
@@ -1825,8 +1824,6 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
     final sunday = _weekSunday();
     _laborFrom = sunday;
     _laborTo = sunday.add(const Duration(days: 6));
-    _transportFrom = sunday;
-    _transportTo = sunday.add(const Duration(days: 6));
     _expenseFrom = sunday;
     _expenseTo = sunday.add(const Duration(days: 6));
     _measFrom = sunday;
@@ -1978,22 +1975,24 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
   // ── Transport payment getters ─────────────────────────────────────────────
   bool get _isTransportMode => _type == 'paid' && _category == 'transport';
 
-  double get _transportTotalCost => _transportItems
-      .where((t) => _selectedVehicles.contains(t['vehicleNo'].toString()))
-      .fold(0.0, (s, t) => s + ((t['currentCost'] ?? 0) as num).toDouble());
-
-  double get _transportPrevOutstanding => _transportItems
-      .where((t) => _selectedVehicles.contains(t['vehicleNo'].toString()))
-      .fold(0.0, (s, t) => s + ((t['previousOutstanding'] ?? 0) as num).toDouble());
-
-  double get _transportThisWeekOutstanding {
-    final payable = double.tryParse(_transportPayableCtrl.text) ?? _transportTotalCost;
-    return (_transportPrevOutstanding + _transportTotalCost - payable)
-        .clamp(0.0, double.infinity);
+  Map? get _transporter {
+    for (final t in _transporters) {
+      if (t['_id'] == _transporterId) return t as Map;
+    }
+    return null;
   }
 
+  /// What we owe the chosen transporter; negative = paid in advance
+  double get _transportBalance =>
+      ((_transporter?['balance'] as num?) ?? 0).toDouble();
+
+  double get _transportPaying =>
+      double.tryParse(_transportPayableCtrl.text.replaceAll(',', '').trim()) ??
+      0;
+
   void _syncTransportPayable() {
-    _transportPayableCtrl.text = _transportTotalCost.toStringAsFixed(2);
+    final b = _transportBalance;
+    _transportPayableCtrl.text = b > 0 ? b.toStringAsFixed(2) : '';
   }
 
   // ── Expense payment getters ───────────────────────────────────────────────
@@ -2217,66 +2216,19 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
     });
   }
 
-  Future<void> _loadTransportRecords({bool autoAdvanced = false}) async {
-    setState(() {
-      _transportLoading = true;
-      _transportItems = [];
-      _selectedVehicles.clear();
-    });
-    final params = <String, String>{
-      if (_branchId != null) 'branch': _branchId!,
-      'from': _transportFrom.toIso8601String(),
-      'to': DateTime(_transportTo.year, _transportTo.month, _transportTo.day, 23, 59, 59)
-          .toIso8601String(),
-    };
-    final res = await ApiService.get('/transport/payment-summary', params: params);
+  Future<void> _loadTransporters() async {
+    setState(() => _transportLoading = true);
+    final res =
+        await ApiService.get('/transporters', params: {'isActive': 'true'});
     if (!mounted) return;
-
-    final list = (res['data'] as List? ?? []).toList();
-
-    // Auto-advance to next unpaid period when backend suggests one
-    if (list.isEmpty && !autoAdvanced && res['nextPeriodFrom'] != null) {
-      final nextFrom =
-          DateTime.parse(res['nextPeriodFrom'] as String).toLocal();
-      final nextFrom0 =
-          DateTime(nextFrom.year, nextFrom.month, nextFrom.day);
-      setState(() {
-        _transportFrom = nextFrom0;
-        _transportTo = nextFrom0.add(const Duration(days: 6));
-        _transportLoading = false;
-      });
-      _loadTransportRecords(autoAdvanced: true);
-      return;
-    }
-
+    final ok = res['success'] == true;
     setState(() {
-      _transportItems = list;
       _transportLoading = false;
-      _selectedVehicles.addAll(list.map((t) => t['vehicleNo'].toString()));
+      _transportError = ok ? null : '${res['message']}';
+      _transporters = ok ? (res['data'] as List? ?? []) : [];
+      if (_transporter == null) _transporterId = null;
     });
     _syncTransportPayable();
-  }
-
-  Future<void> _pickTransportDate({required bool isFrom}) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: isFrom ? _transportFrom : _transportTo,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-      builder: (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(
-            colorScheme: const ColorScheme.light(primary: _payBlue)),
-        child: child!,
-      ),
-    );
-    if (picked == null) return;
-    setState(() {
-      if (isFrom) {
-        _transportFrom = picked;
-      } else {
-        _transportTo = picked;
-      }
-    });
   }
 
   Future<void> _loadLaborEmployees({bool autoAdvanced = false}) async {
@@ -2550,65 +2502,43 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
       return;
     }
 
-    // ── Transport batch payment ───────────────────────────────────────────────
+    // ── Transport payment: one transporter, against their balance ─────────────
     if (_isTransportMode) {
-      final selected = _transportItems
-          .where((t) => _selectedVehicles.contains(t['vehicleNo'].toString()))
-          .toList();
-      if (selected.isEmpty) {
-        showSnack(context, 'Select at least one vehicle', error: true);
+      final t = _transporter;
+      final amount = _transportPaying;
+      final problem = t == null
+          ? 'Choose the transporter'
+          : amount <= 0
+              ? 'Enter the amount paid'
+              : null;
+      if (problem != null) {
+        showSnack(context, problem, error: true);
         setState(() => _saving = false);
         return;
       }
-      final totalPayable =
-          double.tryParse(_transportPayableCtrl.text) ?? _transportTotalCost;
-      final totalCost = _transportTotalCost;
-      int ok = 0;
-      String? errMsg;
-      for (final item in selected) {
-        final vehicleCost = ((item['currentCost'] ?? 0) as num).toDouble();
-        final prevOutstanding =
-            ((item['previousOutstanding'] ?? 0) as num).toDouble();
-        final perVehiclePayable = totalCost > 0
-            ? (vehicleCost / totalCost * totalPayable)
-                .clamp(0.0, vehicleCost + prevOutstanding)
-            : vehicleCost;
-        final outstanding = double.parse(
-            (prevOutstanding + vehicleCost - perVehiclePayable)
-                .clamp(0.0, double.infinity)
-                .toStringAsFixed(2));
-        final body = <String, dynamic>{
-          'partyName': '${item['vehicleNo']} - ${item['driverName']}',
-          'branch': _branchId,
-          'amount': double.parse(perVehiclePayable.toStringAsFixed(2)),
-          'paymentMode': _mode,
-          'type': 'paid',
-          'category': 'transport',
-          'date': _date.toIso8601String(),
-          'referenceNo': _refCtrl.text.trim(),
-          'description': _descCtrl.text.trim(),
-          'vehicleNo': item['vehicleNo'].toString(),
-          'periodFrom': _transportFrom.toIso8601String(),
-          'periodTo': _transportTo.toIso8601String(),
-          'previousOutstanding': prevOutstanding,
-          'thisWeekOutstanding': outstanding,
-        };
-        final res = await ApiService.post('/payments', body);
-        if (res['success'] == true) {
-          ok++;
-        } else {
-          errMsg ??= res['message'];
-        }
-      }
-      if (mounted) {
-        setState(() => _saving = false);
-        if (ok > 0) {
-          showSnack(context,
-              'Payment recorded for $ok vehicle${ok == 1 ? '' : 's'}');
-          widget.onSaved();
-        } else {
-          showSnack(context, errMsg ?? 'Save failed', error: true);
-        }
+      final balance = _transportBalance;
+      final res = await ApiService.post('/payments', <String, dynamic>{
+        'partyName': t!['name'],
+        'transporter': t['_id'],
+        'branch': _branchId,
+        'amount': double.parse(amount.toStringAsFixed(2)),
+        'paymentMode': _mode,
+        'type': 'paid',
+        'category': 'transport',
+        'date': _date.toIso8601String(),
+        'referenceNo': _refCtrl.text.trim(),
+        'description': _descCtrl.text.trim(),
+        'previousOutstanding': balance,
+        'thisWeekOutstanding': double.parse(
+            (balance - amount).clamp(0.0, double.infinity).toStringAsFixed(2)),
+      });
+      if (!mounted) return;
+      setState(() => _saving = false);
+      if (res['success'] == true) {
+        showSnack(context, 'Payment recorded for ${t['name']}');
+        widget.onSaved();
+      } else {
+        showSnack(context, '${res['message'] ?? 'Save failed'}', error: true);
       }
       return;
     }
@@ -3031,7 +2961,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
                         : (_isLaborMode
                             ? 'Record Payment for ${_selectedEmpIds.length} Employee${_selectedEmpIds.length == 1 ? '' : 's'}'
                             : (_isTransportMode
-                                ? 'Record Payment for ${_selectedVehicles.length} Vehicle${_selectedVehicles.length == 1 ? '' : 's'}'
+                                ? 'Record Payment'
                                 : (_isExpenseMode
                                     ? 'Pay ${_selectedExpenseIds.length} Expense${_selectedExpenseIds.length == 1 ? '' : 's'}'
                                     : (_isUserMode && !_isEdit)
@@ -4267,10 +4197,11 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
   // ── Transport section ──────────────────────────────────────────────────────
 
   Widget _buildTransportSection() {
-    final fmt = NumberFormat('#,##0.00');
-    final dfmt = DateFormat('dd MMM yyyy');
+    final fmt = NumberFormat('#,##,##0.00', 'en_IN');
+    final t = _transporter;
+    final balance = _transportBalance;
+    final after = balance - _transportPaying;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      // Branch
       AppDropdown<String>(
         label: 'Branch',
         value: _branchId,
@@ -4280,261 +4211,46 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
           ..._branches.map<DropdownMenuItem<String>>((b) =>
               DropdownMenuItem(value: b['_id'], child: Text(b['name']))),
         ],
-        onChanged: (v) => setState(() {
-          _branchId = v;
-          _transportItems = [];
-          _selectedVehicles.clear();
-        }),
+        onChanged: (v) => setState(() => _branchId = v),
       ),
       const SizedBox(height: 12),
-
-      // Date range + Load button
-      Row(children: [
-        Expanded(
-          child: _transportDatePicker(
-            label: dfmt.format(_transportFrom),
-            onTap: () => _pickTransportDate(isFrom: true),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _transportDatePicker(
-            label: dfmt.format(_transportTo),
-            onTap: () => _pickTransportDate(isFrom: false),
-          ),
-        ),
-        const SizedBox(width: 8),
-        SizedBox(
-          height: 44,
-          child: ElevatedButton.icon(
-            onPressed: _transportLoading ? null : _loadTransportRecords,
-            icon: _transportLoading
-                ? const SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.refresh, size: 16),
-            label: const Text('Load'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _payBlue,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
+      DropdownButtonFormField<String?>(
+        key: ValueKey('${_transporters.length}$_transporterId'),
+        initialValue: t?['_id'] as String?,
+        isExpanded: true,
+        decoration: _dec('Transporter',
+            hint: _transportLoading ? 'Loading transporters' : null),
+        items: [
+          for (final x in _transporters)
+            DropdownMenuItem<String?>(
+              value: x['_id'] as String,
+              child: Text('${x['name']}', overflow: TextOverflow.ellipsis),
             ),
-          ),
-        ),
-      ]),
-      const SizedBox(height: 12),
-
-      if (_transportItems.isEmpty && !_transportLoading) ...[
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF9FAFB),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-          ),
-          child: const Center(
-            child: Text('Select date range and tap Load',
-                style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF))),
-          ),
-        ),
-      ] else if (_transportLoading) ...[
-        const Center(
-            child: Padding(
-                padding: EdgeInsets.all(20),
-                child: CircularProgressIndicator())),
-      ] else ...[
-        // Header row
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF3F4F6),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-          ),
+        ],
+        onChanged: (v) {
+          setState(() => _transporterId = v);
+          _syncTransportPayable();
+        },
+      ),
+      if (_transportError != null || (!_transportLoading && _transporters.isEmpty))
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
           child: Row(children: [
-            SizedBox(
-              width: 20,
-              height: 20,
-              child: Checkbox(
-                value: _selectedVehicles.length == _transportItems.length &&
-                    _transportItems.isNotEmpty,
-                tristate: _selectedVehicles.isNotEmpty &&
-                    _selectedVehicles.length < _transportItems.length,
-                onChanged: (v) {
-                  setState(() {
-                    if (v == true) {
-                      _selectedVehicles.addAll(
-                          _transportItems.map((t) => t['vehicleNo'].toString()));
-                    } else {
-                      _selectedVehicles.clear();
-                    }
-                  });
-                  _syncTransportPayable();
-                },
-                activeColor: _payBlue,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
+            Expanded(
+              child: Text(
+                  _transportError != null
+                      ? 'The transporter list did not load: $_transportError'
+                      : 'No transporters yet. Add them under Masters, Transporters.',
+                  style: const TextStyle(
+                      fontSize: 13, color: Color(0xFF6B7280))),
             ),
-            const SizedBox(width: 8),
-            const Expanded(
-                child: Text('Vehicle / Driver',
-                    style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF374151)))),
-            const SizedBox(
-                width: 44,
-                child: Text('Trips',
-                    style: TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
-                    textAlign: TextAlign.center)),
-            const SizedBox(
-                width: 72,
-                child: Text('This Week',
-                    style: TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
-                    textAlign: TextAlign.right)),
-            const SizedBox(
-                width: 72,
-                child: Text('Outstanding',
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: Color(0xFF374151),
-                        fontWeight: FontWeight.w600),
-                    textAlign: TextAlign.right)),
+            TextButton(
+                onPressed: _transportLoading ? null : _loadTransporters,
+                child: const Text('Reload')),
           ]),
         ),
-        // Rows
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFE5E7EB)),
-            borderRadius:
-                const BorderRadius.vertical(bottom: Radius.circular(10)),
-          ),
-          child: Column(
-            children: _transportItems.asMap().entries.map((entry) {
-              final i = entry.key;
-              final item = entry.value;
-              final vehicle = item['vehicleNo'].toString();
-              final selected = _selectedVehicles.contains(vehicle);
-              final cost = ((item['currentCost'] ?? 0) as num).toDouble();
-              final prevOut = ((item['previousOutstanding'] ?? 0) as num).toDouble();
-              return Container(
-                decoration: BoxDecoration(
-                  color: selected
-                      ? _payBlue.withValues(alpha: 0.03)
-                      : Colors.white,
-                  border: i < _transportItems.length - 1
-                      ? const Border(
-                          bottom: BorderSide(color: Color(0xFFF3F4F6)))
-                      : null,
-                ),
-                child: InkWell(
-                  onTap: () {
-                    setState(() {
-                      if (selected) {
-                        _selectedVehicles.remove(vehicle);
-                      } else {
-                        _selectedVehicles.add(vehicle);
-                      }
-                    });
-                    _syncTransportPayable();
-                  },
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                    child: Row(children: [
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: Checkbox(
-                          value: selected,
-                          onChanged: (v) {
-                            setState(() {
-                              if (v == true) {
-                                _selectedVehicles.add(vehicle);
-                              } else {
-                                _selectedVehicles.remove(vehicle);
-                              }
-                            });
-                            _syncTransportPayable();
-                          },
-                          activeColor: _payBlue,
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      // Icon
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: _payBlue.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(Icons.local_shipping_outlined,
-                            size: 15, color: _payBlue),
-                      ),
-                      const SizedBox(width: 8),
-                      // Vehicle + driver
-                      Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(vehicle,
-                                  style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF10241A)),
-                                  overflow: TextOverflow.ellipsis),
-                              Text(item['driverName'] ?? '',
-                                  style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF6B7280))),
-                            ]),
-                      ),
-                      // Trips
-                      SizedBox(
-                          width: 44,
-                          child: Text('${item['trips'] ?? 0}',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF2563EB)))),
-                      // This week cost
-                      SizedBox(
-                          width: 72,
-                          child: Text('₹${fmt.format(cost)}',
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                  fontSize: 11, color: Color(0xFF374151)))),
-                      // Previous outstanding
-                      SizedBox(
-                          width: 72,
-                          child: Text(
-                              prevOut > 0 ? '₹${fmt.format(prevOut)}' : '—',
-                              textAlign: TextAlign.right,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: prevOut > 0
-                                      ? FontWeight.w700
-                                      : FontWeight.normal,
-                                  color: prevOut > 0
-                                      ? _payRed
-                                      : const Color(0xFF9CA3AF)))),
-                    ]),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
+      if (t != null) ...[
         const SizedBox(height: 12),
-
-        // Summary bar
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -4543,40 +4259,36 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
             border: Border.all(color: _payBlue.withValues(alpha: 0.25)),
           ),
           child: Column(children: [
-            _summaryRow('Last Week Outstanding',
-                '₹${fmt.format(_transportPrevOutstanding)}', _payRed),
+            _summaryRow(
+                'Trips', '${t['trips'] ?? 0}', const Color(0xFF374151)),
             const SizedBox(height: 6),
-            _summaryRow('This Week Cost',
-                '₹${fmt.format(_transportTotalCost)}', const Color(0xFF059669)),
+            _summaryRow(balance < 0 ? 'Paid in advance' : 'Balance to pay',
+                '₹${fmt.format(balance.abs())}', _payRed),
             const SizedBox(height: 8),
             Row(children: [
               const Expanded(
-                child: Text('Payable Amount',
+                child: Text('Paying now',
                     style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                         color: Color(0xFF374151))),
               ),
               SizedBox(
-                width: 120,
+                width: 140,
                 child: TextFormField(
                   controller: _transportPayableCtrl,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textAlign: TextAlign.right,
                   style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: _payBlue),
                   decoration: InputDecoration(
                     prefixText: '₹',
-                    prefixStyle: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: _payBlue),
                     isDense: true,
                     contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(6),
                       borderSide:
@@ -4592,9 +4304,10 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
               ),
             ]),
             const Divider(height: 16, color: Color(0xFFBFDBFE)),
-            _summaryRow('This Week Outstanding',
-                '₹${fmt.format(_transportThisWeekOutstanding)}',
-                const Color(0xFFF59E0B),
+            _summaryRow(
+                after < 0 ? 'Paid in advance after this' : 'Balance after this',
+                '₹${fmt.format(after.abs())}',
+                const Color(0xFFB45309),
                 bold: true),
           ]),
         ),
@@ -4947,28 +4660,6 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
         ),
       );
 
-  Widget _transportDatePicker({required String label, required VoidCallback onTap}) =>
-      GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: _payBlue.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: _payBlue),
-          ),
-          child: Row(children: [
-            const Icon(Icons.calendar_today_outlined, size: 13, color: _payBlue),
-            const SizedBox(width: 6),
-            Expanded(
-                child: Text(label,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: _payBlue))),
-          ]),
-        ),
-      );
-
   Widget _datePicker(
           {required String label,
           required bool active,
@@ -5045,9 +4736,12 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
   Widget _summaryRow(String label, String value, Color color,
           {bool bold = false}) =>
       Row(children: [
-        Text(label,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
-        const Spacer(),
+        // The label wraps on narrow phones instead of pushing the amount off
+        Expanded(
+          child: Text(label,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
+        ),
+        const SizedBox(width: 8),
         Text(value,
             style: TextStyle(
                 fontSize: bold ? 14 : 12,
@@ -5228,7 +4922,12 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
   Widget _catBtn(String value, String label, IconData icon, Color color) {
     final active = _category == value;
     return GestureDetector(
-      onTap: () => setState(() => _category = value),
+      onTap: () {
+        setState(() => _category = value);
+        if (value == 'transport' && _transporters.isEmpty && !_transportLoading) {
+          _loadTransporters();
+        }
+      },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 8),

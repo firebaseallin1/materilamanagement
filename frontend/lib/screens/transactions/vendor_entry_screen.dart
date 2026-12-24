@@ -224,6 +224,7 @@ class VendorFilters extends StatelessWidget {
   final List vendors;
   final String? vendorId;
   final bool allowAll;
+  final String label;
   final DateTime from, to;
   final void Function(String? vendorId, DateTime from, DateTime to) onChanged;
   const VendorFilters({
@@ -234,6 +235,7 @@ class VendorFilters extends StatelessWidget {
     required this.to,
     required this.onChanged,
     this.allowAll = false,
+    this.label = 'Vendor',
   });
 
   @override
@@ -246,7 +248,7 @@ class VendorFilters extends StatelessWidget {
             initialValue:
                 vendors.any((v) => v['_id'] == vendorId) ? vendorId : null,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Vendor'),
+            decoration: InputDecoration(labelText: label),
             items: [
               if (allowAll)
                 const DropdownMenuItem(value: null, child: Text('All vendors')),
