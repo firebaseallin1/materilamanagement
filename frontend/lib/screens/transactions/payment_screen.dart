@@ -1819,7 +1819,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
   void initState() {
     super.initState();
     _type = widget.defaultType;
-    _category = widget.defaultType == 'received' ? 'regular' : 'expense';
+    _category = widget.defaultType == 'received' ? 'regular' : 'labor';
     // Default date ranges = current week Sun→Sat
     final sunday = _weekSunday();
     _laborFrom = sunday;
@@ -2730,10 +2730,6 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
                   Expanded(
                       child: _catBtn('transport', 'Transport',
                           Icons.local_shipping_outlined, _payBlue)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: _catBtn('expense', 'Expense',
-                          Icons.receipt_long_outlined, _payOrange)),
                   const SizedBox(width: 8),
                   Expanded(
                       child: _catBtn('user', 'User',
@@ -4885,7 +4881,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
         _type = value;
         if (value == 'paid' &&
             (_category == 'regular' || _category == 'measurement')) {
-          _category = 'expense';
+          _category = 'labor';
         }
         if (value == 'received' &&
             (_category == 'labor' ||
