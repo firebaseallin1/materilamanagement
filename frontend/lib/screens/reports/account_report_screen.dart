@@ -10,8 +10,8 @@ import '../../widgets/screen_header.dart';
 
 const _aGreen  = Color(0xFF16A34A);
 const _aRed    = Color(0xFFDC2626);
-const _aPrimary = Color(0xFF1B3A27);
-const _aBg     = Color(0xFFF4F6F8);
+const _aPrimary = Color(0xFF0B4A2E);
+const _aBg     = Color(0xFFF2F6F3);
 const _aBorder = Color(0xFFE5E7EB);
 
 // ── Ledger entry ──────────────────────────────────────────────────────────────
@@ -187,6 +187,7 @@ class _AccountViewState extends State<_AccountView> {
     'measurement' => 'Measurement Payment',
     'regular'     => 'Regular Payment',
     'user'        => 'User Payment',
+    'vendor'      => 'Vendor Payment',
     _             => 'Payment',
   };
 
@@ -648,7 +649,7 @@ class _AccountViewState extends State<_AccountView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(e.description,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Color(0xFF111827))),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Color(0xFF10241A))),
                     Text(e.party,
                         style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
                   ],

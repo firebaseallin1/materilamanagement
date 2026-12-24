@@ -28,7 +28,7 @@ class _AdvanceScreenState extends State<AdvanceScreen> {
   String? _filterType; // null = all, 'given', 'returned'
   String? _filterUserId; // admin only
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _accent = Color(0xFF7C3AED);
   static const _returnColor = Color(0xFF059669);
 
@@ -505,7 +505,7 @@ class _AdvanceScreenState extends State<AdvanceScreen> {
             isExpanded: true,
             icon: const Icon(Icons.expand_more_rounded,
                 size: 15, color: Color(0xFF6B7280)),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             borderRadius: BorderRadius.circular(8),
             items: [
               const DropdownMenuItem(value: null, child: Text('All Users')),
@@ -536,7 +536,7 @@ class _AdvanceScreenState extends State<AdvanceScreen> {
           isExpanded: true,
           icon: const Icon(Icons.expand_more_rounded,
               size: 15, color: Color(0xFF6B7280)),
-          style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+          style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
           borderRadius: BorderRadius.circular(8),
           items: const [
             DropdownMenuItem(value: null, child: Text('All Types')),
@@ -560,7 +560,7 @@ class _AdvanceScreenState extends State<AdvanceScreen> {
           isExpanded: true,
           icon: const Icon(Icons.expand_more_rounded,
               size: 15, color: Color(0xFF6B7280)),
-          style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+          style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
           borderRadius: BorderRadius.circular(8),
           items: [
             const DropdownMenuItem(value: null, child: Text('All Employees')),
@@ -788,7 +788,7 @@ class _AdvanceScreenState extends State<AdvanceScreen> {
                 flex: 3,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(item['employee']?['name'] ?? '—',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Color(0xFF111827)),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Color(0xFF10241A)),
                       overflow: TextOverflow.ellipsis),
                   if ((item['employee']?['empCode'] ?? '').toString().isNotEmpty)
                     Text(item['employee']?['empCode'] ?? '',
@@ -876,7 +876,7 @@ class _AdvanceScreenState extends State<AdvanceScreen> {
                     style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
-                        color: Color(0xFF111827))),
+                        color: Color(0xFF10241A))),
                 if (_isAdmin && _userLabel(item).isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Row(children: [
@@ -1034,7 +1034,7 @@ class _AdvanceScreenState extends State<AdvanceScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -1107,7 +1107,7 @@ class _AdvanceFormPanelState extends State<AdvanceFormPanel> {
   String _type = 'given';
   double? _balance; // employee's current advance balance
 
-  static const _primary = Color(0xFF1B3A27);
+  static const _primary = Color(0xFF0B4A2E);
   static const _accent = Color(0xFF7C3AED);
   static const _gradEnd = Color(0xFF5B21B6);
 
@@ -1237,7 +1237,7 @@ class _AdvanceFormPanelState extends State<AdvanceFormPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [_primary, Color(0xFF1E6F5C)],
+            colors: [_primary, Color(0xFF0A6B45)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -1329,7 +1329,7 @@ class _AdvanceFormPanelState extends State<AdvanceFormPanel> {
                       decoration:
                           _dec('Employee', Icons.badge_outlined),
                       style: const TextStyle(
-                          fontSize: 13, color: Color(0xFF1A1A2E)),
+                          fontSize: 13, color: Color(0xFF10241A)),
                       borderRadius: BorderRadius.circular(10),
                       isExpanded: true,
                       hint: const Text('Select Employee'),

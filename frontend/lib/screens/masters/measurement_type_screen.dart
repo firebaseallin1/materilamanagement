@@ -22,7 +22,7 @@ class _MeasurementTypeScreenState extends State<MeasurementTypeScreen> {
   int _tabIndex = 0;
   String _sortBy = 'name_asc';
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _orange = Color(0xFFEA580C);
 
   List get _filtered {
@@ -373,7 +373,7 @@ class _MeasurementTypeScreenState extends State<MeasurementTypeScreen> {
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF10241A))),
               const SizedBox(height: 2),
               Text(
                 desc.isNotEmpty ? desc : 'No description',
@@ -406,7 +406,7 @@ class _MeasurementTypeScreenState extends State<MeasurementTypeScreen> {
             style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF111827)),
+                color: Color(0xFF10241A)),
             overflow: TextOverflow.ellipsis),
       ),
     ]);
@@ -414,7 +414,7 @@ class _MeasurementTypeScreenState extends State<MeasurementTypeScreen> {
 
   Widget _avatar(Map c, int index, {double size = 28}) {
     const bgs = [
-      Color(0xFF2E7D52), Color(0xFF1B3A27), Color(0xFF0D9488),
+      Color(0xFF067A49), Color(0xFF0B4A2E), Color(0xFF0D9488),
       Color(0xFF2563EB), Color(0xFF9333EA), Color(0xFFEA580C),
       Color(0xFFDC2626), Color(0xFF16A34A),
     ];
@@ -508,7 +508,7 @@ class _MeasurementTypeScreenState extends State<MeasurementTypeScreen> {
             style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(message,
             textAlign: TextAlign.center,
@@ -550,7 +550,7 @@ class _MeasurementTypeScreenState extends State<MeasurementTypeScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -606,9 +606,9 @@ class _MeasurementTypeFormPanelState extends State<MeasurementTypeFormPanel> {
   bool _saving = false;
   bool _isActive = true;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
-  static const _gradient2 = Color(0xFF1E6F5C);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
+  static const _gradient2 = Color(0xFF0A6B45);
 
   bool get _isEdit => widget.type != null && widget.type!['_id'] != null;
 

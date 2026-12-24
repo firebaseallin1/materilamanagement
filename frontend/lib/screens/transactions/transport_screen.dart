@@ -1349,8 +1349,8 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
     if (mounted) setState(() => _saving = false);
   }
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
 
   InputDecoration _dec(String label, IconData icon, {String? hint}) =>
       InputDecoration(
@@ -1416,7 +1416,7 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [_primary, Color(0xFF1E6F5C)],
+            colors: [_primary, Color(0xFF0A6B45)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -1511,7 +1511,7 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
                 key: ValueKey('from_$_fromBranch'),
                 initialValue: _fromBranch,
                 decoration: _dec('From Branch', Icons.account_tree_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 borderRadius: BorderRadius.circular(10),
                 isExpanded: true,
                 items: _branches
@@ -1526,7 +1526,7 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
                 key: ValueKey('to_$_toBranch'),
                 initialValue: _toBranch,
                 decoration: _dec('To Branch', Icons.account_tree_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 borderRadius: BorderRadius.circular(10),
                 isExpanded: true,
                 items: _branches
@@ -1544,7 +1544,7 @@ class _TransportFormPanelState extends State<TransportFormPanel> {
                 key: ValueKey('mat_$_materialId'),
                 initialValue: _materialId,
                 decoration: _dec('Material', Icons.widgets_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 borderRadius: BorderRadius.circular(10),
                 isExpanded: true,
                 items: _materials

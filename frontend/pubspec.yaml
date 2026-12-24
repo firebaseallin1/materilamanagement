@@ -54,3 +54,14 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+  fonts:
+    - family: AnekLatin
+      fonts:
+        - asset: assets/fonts/AnekLatin-400.ttf
+          weight: 400
+        - asset: assets/fonts/AnekLatin-500.ttf
+          weight: 500
+        - asset: assets/fonts/AnekLatin-600.ttf
+          weight: 600
+        - asset: assets/fonts/AnekLatin-700.ttf
+          weight: 700

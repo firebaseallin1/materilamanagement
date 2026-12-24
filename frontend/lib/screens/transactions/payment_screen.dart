@@ -14,7 +14,7 @@ const _payPurple = Color(0xFF9333EA);
 const _payOrange = Color(0xFFEA580C);
 const _payAmber = Color(0xFFD97706);
 const _payUser = Color(0xFF0D9488);
-const _payPrimary = Color(0xFF111827);
+const _payPrimary = Color(0xFF10241A);
 
 class PaymentScreen extends StatefulWidget {
   const PaymentScreen({super.key});
@@ -393,6 +393,7 @@ class _PaymentScreenState extends State<PaymentScreen>
             DropdownMenuItem(value: 'transport', child: Text('Transport')),
             DropdownMenuItem(value: 'expense', child: Text('Expense')),
             DropdownMenuItem(value: 'user', child: Text('User')),
+            DropdownMenuItem(value: 'vendor', child: Text('Vendor')),
             DropdownMenuItem(value: 'other', child: Text('Other')),
           ],
           onChanged: (v) { setState(() => _filterCategory = v); _load(); },
@@ -670,7 +671,7 @@ class _PaymentScreenState extends State<PaymentScreen>
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                  colors: [Color(0xFF1B5E37), Color(0xFF1E6F5C)]),
+                  colors: [Color(0xFF1B5E37), Color(0xFF0A6B45)]),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(children: [
@@ -1629,6 +1630,8 @@ class _PaymentScreenState extends State<PaymentScreen>
         return Icons.local_shipping_outlined;
       case 'user':
         return Icons.manage_accounts_outlined;
+      case 'vendor':
+        return Icons.storefront_outlined;
       default:
         return Icons.receipt_long_outlined;
     }
@@ -1661,6 +1664,18 @@ class _PaymentScreenState extends State<PaymentScreen>
 
   Widget _actionMenu(Map item) {
     if (!context.read<AuthService>().isAdmin) return const SizedBox.shrink();
+    if (item['category'] == 'vendor') {
+      // This form has no vendor field, so these are changed where they're made
+      return const Tooltip(
+        message: 'Change this under Vendor Entry',
+        triggerMode: TooltipTriggerMode.tap,
+        child: Padding(
+          padding: EdgeInsets.all(12),
+          child: Icon(Icons.info_outline_rounded,
+              size: 18, color: Color(0xFF9CA3AF)),
+        ),
+      );
+    }
     return PopupMenuButton<String>(
       icon: const Icon(Icons.more_horiz_rounded,
           size: 18, color: Color(0xFF9CA3AF)),
@@ -1704,8 +1719,8 @@ class PaymentFormPanel extends StatefulWidget {
 }
 
 class _PaymentFormPanelState extends State<PaymentFormPanel> {
-  static const _primary = Color(0xFF1B3A27);
-  static const _gradient2 = Color(0xFF1E6F5C);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _gradient2 = Color(0xFF0A6B45);
 
   final _formKey = GlobalKey<FormState>();
   List _branches = [], _employees = [];
@@ -3060,7 +3075,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
               Text('All Branches',
                   style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF))),
             ]),
-            style: const TextStyle(fontSize: 13, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
             items: [
               const DropdownMenuItem<String>(
                   value: null,
@@ -3325,7 +3340,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
                               style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xFF111827))),
+                                  color: Color(0xFF10241A))),
                           if (site.isNotEmpty)
                             Text(site,
                                 overflow: TextOverflow.ellipsis,
@@ -3785,7 +3800,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
                 style: TextStyle(
                     fontSize: 13,
                     fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
-                    color: color ?? const Color(0xFF111827))),
+                    color: color ?? const Color(0xFF10241A))),
           ]),
         );
 
@@ -4102,7 +4117,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
                                 style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFF111827)),
+                                    color: Color(0xFF10241A)),
                                 overflow: TextOverflow.ellipsis),
                             if ((emp['empCode'] ?? '').toString().isNotEmpty)
                               Text(emp['empCode'],
@@ -4472,7 +4487,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
                                   style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xFF111827)),
+                                      color: Color(0xFF10241A)),
                                   overflow: TextOverflow.ellipsis),
                               Text(item['driverName'] ?? '',
                                   style: const TextStyle(
@@ -4807,7 +4822,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
                                   style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xFF111827)),
+                                      color: Color(0xFF10241A)),
                                   overflow: TextOverflow.ellipsis),
                               if ((item['description'] ?? '').isNotEmpty)
                                 Text(item['description'],

@@ -20,7 +20,7 @@ class _LocationScreenState extends State<LocationScreen> {
 
   final _searchCtrl = TextEditingController(); // mobile only
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _green = Color(0xFF16A34A);
 
   // ── Filtered + sorted list ───────────────────────────────────────────────
@@ -326,7 +326,7 @@ class _LocationScreenState extends State<LocationScreen> {
             style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF111827)),
+                color: Color(0xFF10241A)),
             overflow: TextOverflow.ellipsis),
       ),
     ]);
@@ -413,7 +413,7 @@ class _LocationScreenState extends State<LocationScreen> {
                         style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF111827))),
+                            color: Color(0xFF10241A))),
                     if ((loc['address'] ?? '').toString().isNotEmpty)
                       Text(loc['address'].toString(),
                           style: const TextStyle(
@@ -488,7 +488,7 @@ class _LocationScreenState extends State<LocationScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -550,8 +550,8 @@ class _LocationFormPanelState extends State<LocationFormPanel> {
   bool _saving = false;
   bool _isActive = true;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
 
   @override
   void initState() {
@@ -687,7 +687,7 @@ class _LocationFormPanelState extends State<LocationFormPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_primary, Color(0xFF1E6F5C)],
+              colors: [_primary, Color(0xFF0A6B45)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -796,7 +796,7 @@ class _LocationFormPanelState extends State<LocationFormPanel> {
                           gradient: _saving
                               ? null
                               : const LinearGradient(
-                                  colors: [_primary, Color(0xFF1E6F5C)],
+                                  colors: [_primary, Color(0xFF0A6B45)],
                                   begin: Alignment.centerLeft,
                                   end: Alignment.centerRight,
                                 ),

@@ -31,7 +31,7 @@ class _UserScreenState extends State<UserScreen> {
 
   final _searchCtrl = TextEditingController();
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _green = Color(0xFF16A34A);
 
   // ── Filtered list ──────────────────────────────────────────────────────────
@@ -520,7 +520,7 @@ class _UserScreenState extends State<UserScreen> {
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF10241A))),
               const SizedBox(height: 2),
               Text(
                   '${userId.isNotEmpty ? userId : '—'}'
@@ -615,7 +615,7 @@ class _UserScreenState extends State<UserScreen> {
             style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF111827)),
+                color: Color(0xFF10241A)),
             overflow: TextOverflow.ellipsis),
       ),
     ]);
@@ -762,7 +762,7 @@ class _UserScreenState extends State<UserScreen> {
             style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(message,
             textAlign: TextAlign.center,
@@ -806,7 +806,7 @@ class _UserScreenState extends State<UserScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -1068,9 +1068,9 @@ class _UserFormPanelState extends State<UserFormPanel> {
   bool _generatingId = false;
   List _employees = [];
 
-  static const _primary = Color(0xFF1B3A27);
+  static const _primary = Color(0xFF0B4A2E);
   static const _accent = Color(0xFF16A34A);
-  static const _gradient2 = Color(0xFF1E6F5C);
+  static const _gradient2 = Color(0xFF0A6B45);
 
   bool get _isEdit => widget.user != null && widget.user!['_id'] != null;
 
@@ -1233,7 +1233,7 @@ class _UserFormPanelState extends State<UserFormPanel> {
                               Text(emp['name'] ?? '—',
                                   style: const TextStyle(
                                       fontSize: 13, fontWeight: FontWeight.w600,
-                                      color: Color(0xFF111827))),
+                                      color: Color(0xFF10241A))),
                               Text(
                                 '${emp['empCode'] ?? ''}${(emp['empCode'] ?? '').isNotEmpty && (emp['designation'] ?? '').isNotEmpty ? ' · ' : ''}${emp['designation'] ?? ''}',
                                 style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
@@ -1818,7 +1818,7 @@ class _UserFormPanelState extends State<UserFormPanel> {
             DropdownButtonFormField<String>(
               initialValue: _userCategoryId,
               decoration: _dec('User Category', Icons.label_outline_rounded),
-              style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
               borderRadius: BorderRadius.circular(10),
               items: widget.userCategories
                   .map<DropdownMenuItem<String>>((c) => DropdownMenuItem(
@@ -1887,7 +1887,7 @@ class _UserFormPanelState extends State<UserFormPanel> {
             DropdownButtonFormField<String>(
               initialValue: _branchId,
               decoration: _dec('Branch', Icons.store_outlined),
-              style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
               borderRadius: BorderRadius.circular(10),
               items: widget.branches
                   .map<DropdownMenuItem<String>>((b) => DropdownMenuItem(

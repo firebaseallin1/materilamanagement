@@ -9,8 +9,8 @@ import '../../services/api_service.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/screen_header.dart';
 
-const _rPrimary = Color(0xFF1B3A27);
-const _rBg      = Color(0xFFF4F6F8);
+const _rPrimary = Color(0xFF0B4A2E);
+const _rBg      = Color(0xFFF2F6F3);
 const _rBorder  = Color(0xFFE5E7EB);
 const _rGrey    = Color(0xFF6B7280);
 const _rGreen   = Color(0xFF16A34A);

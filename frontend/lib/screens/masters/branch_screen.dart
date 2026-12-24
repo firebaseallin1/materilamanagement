@@ -23,7 +23,7 @@ class _BranchScreenState extends State<BranchScreen> {
 
   final _searchCtrl = TextEditingController(); // mobile only
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _green = Color(0xFF16A34A);
 
   // ── Filtered + sorted list ───────────────────────────────────────────────
@@ -491,7 +491,7 @@ class _BranchScreenState extends State<BranchScreen> {
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF10241A))),
               const SizedBox(height: 2),
               Text(
                   '${b['location']?['name'] ?? '—'}'
@@ -519,7 +519,7 @@ class _BranchScreenState extends State<BranchScreen> {
             style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF111827)),
+                color: Color(0xFF10241A)),
             overflow: TextOverflow.ellipsis),
       ),
     ]);
@@ -638,7 +638,7 @@ class _BranchScreenState extends State<BranchScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -850,8 +850,8 @@ class _BranchFormPanelState extends State<BranchFormPanel> {
   bool _saving = false;
   bool _isActive = true;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
 
   @override
   void initState() {
@@ -983,7 +983,7 @@ class _BranchFormPanelState extends State<BranchFormPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_primary, Color(0xFF1E6F5C)],
+              colors: [_primary, Color(0xFF0A6B45)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1056,7 +1056,7 @@ class _BranchFormPanelState extends State<BranchFormPanel> {
                   decoration:
                       _fieldDecoration('Location', Icons.location_on_outlined),
                   style:
-                      const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                      const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                   borderRadius: BorderRadius.circular(10),
                   items: widget.locations
                       .map<DropdownMenuItem<String>>((l) => DropdownMenuItem(
@@ -1108,7 +1108,7 @@ class _BranchFormPanelState extends State<BranchFormPanel> {
                         gradient: _saving
                             ? null
                             : const LinearGradient(
-                                colors: [_primary, Color(0xFF1E6F5C)],
+                                colors: [_primary, Color(0xFF0A6B45)],
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
                               ),

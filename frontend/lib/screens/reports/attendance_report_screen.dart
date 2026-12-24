@@ -14,8 +14,8 @@ import '../../widgets/screen_header.dart';
 
 const _atGreen = Color(0xFF16A34A);
 const _atPurple = Color(0xFF7C3AED);
-const _atPrimary = Color(0xFF1B3A27);
-const _atBg = Color(0xFFF4F6F8);
+const _atPrimary = Color(0xFF0B4A2E);
+const _atBg = Color(0xFFF2F6F3);
 const _atBorder = Color(0xFFE5E7EB);
 
 class AttendanceReportScreen extends StatelessWidget {

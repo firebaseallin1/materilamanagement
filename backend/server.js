@@ -29,6 +29,8 @@ app.use('/api/user-expenses', require('./routes/user-expenses'));
 app.use('/api/payments', require('./routes/payments'));
 app.use('/api/advances', require('./routes/advance'));
 app.use('/api/employees', require('./routes/employees'));
+app.use('/api/vendors', require('./routes/vendors'));
+app.use('/api/vendor-entries', require('./routes/vendor-entries'));
 app.use('/api/outstanding', require('./routes/outstanding'));
 app.use('/api/reports', require('./routes/reports'));
 app.use('/api/dashboard', require('./routes/dashboard'));

@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../services/auth_service.dart';
-import '../../widgets/common_widgets.dart';
 import '../../constants/company_info.dart';
-
-const _kPrimary = Color(0xFF1B3A27);
-const _kAccent = Color(0xFF2E7D52);
-const _kBg = Color(0xFFF4F6F8);
+import '../../services/auth_service.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/common_widgets.dart';
+import '../../widgets/logo_mark.dart';
+import 'form_skyline.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -14,257 +13,233 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
-    with SingleTickerProviderStateMixin {
+const _panel = Color(0xFFE8F4EC);
+
+class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _userIdCtrl = TextEditingController(text: '');
-  final _passCtrl = TextEditingController(text: '');
+  final _userIdCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
-  late final AnimationController _ctrl;
-  late final Animation<double> _fade;
-  late final Animation<Offset> _slide;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 800));
-    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
-    _slide = Tween<Offset>(begin: const Offset(0, 0.1), end: Offset.zero)
-        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
-    _ctrl.forward();
-  }
+  String? _error;
 
   @override
   void dispose() {
-    _ctrl.dispose();
     _userIdCtrl.dispose();
     _passCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _login() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
+    if (_loading || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     final res = await context
         .read<AuthService>()
         .login(_userIdCtrl.text.trim(), _passCtrl.text.trim());
-    if (mounted && res['success'] != true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(res['message'] ?? 'Login failed'),
-          backgroundColor: Colors.red.shade700,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      );
-    }
-    if (mounted) setState(() => _loading = false);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (res['success'] != true) {
+        _error = res['message']?.toString() ?? 'Sign in failed. Try again.';
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final isDesktop = constraints.maxWidth >= 860;
-      return Scaffold(
-        backgroundColor: _kBg,
-        body: isDesktop ? _buildDesktop() : _buildMobile(),
-      );
-    });
-  }
-
-  // ── Desktop: split panel ──────────────────────────────────────────────────
-
-  Widget _buildDesktop() {
-    return Row(children: [
-      const Expanded(flex: 5, child: _BrandPanel()),
-      Expanded(
-        flex: 4,
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(40),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: FadeTransition(
-                opacity: _fade,
-                child: SlideTransition(
-                  position: _slide,
-                  child: _buildFormCard(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ]);
-  }
-
-  // ── Mobile: green gradient + card ─────────────────────────────────────────
-
-  Widget _buildMobile() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [_kPrimary, Color(0xFF2A5940)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(children: [
-              FadeTransition(
-                opacity: _fade,
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 860;
+    return Scaffold(
+      backgroundColor: wide ? _panel : AppColors.forest,
+      body: wide
+          ? Row(children: [
+              const Expanded(flex: 6, child: _BrandPanel()),
+              Expanded(flex: 5, child: _formPanel(size.height)),
+            ])
+          : SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: size.height),
                 child: Column(children: [
-                  Image.asset(
-                    CompanyInfo.logoAsset,
-                    width: 72, height: 72,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Icon(
-                        Icons.grid_view_rounded, color: Colors.white, size: 36),
+                  SizedBox(
+                    height: (size.height * 0.36).clamp(244, 380),
+                    child: const SafeArea(
+                      bottom: false,
+                      child: Center(child: _Brand(markSize: 120, center: true)),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(CompanyInfo.name,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.5)),
-                  const SizedBox(height: 4),
-                  Text(CompanyInfo.tagline,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                  Container(
+                    width: double.infinity,
+                    constraints: BoxConstraints(minHeight: size.height * 0.64),
+                    padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+                    decoration: const BoxDecoration(
+                      color: _panel,
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+                    child: _form(compact: true),
+                  ),
                 ]),
               ),
-              const SizedBox(height: 28),
-              FadeTransition(
-                opacity: _fade,
-                child:
-                    SlideTransition(position: _slide, child: _buildFormCard()),
-              ),
-            ]),
-          ),
-        ),
-      ),
+            ),
     );
   }
 
-  // ── Shared form card ──────────────────────────────────────────────────────
-
-  Widget _buildFormCard() {
-    return Container(
-      padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.09),
-            blurRadius: 28,
-            offset: const Offset(0, 8),
+  Widget _formPanel(double height) {
+    // Short windows need the room for the form itself
+    final skyline = height >= 660 ? (height * 0.27).clamp(170.0, 300.0) : 0.0;
+    return Column(children: [
+      Expanded(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(40, 32, 40, 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: _form(),
+            ),
           ),
-        ],
+        ),
       ),
+      if (skyline > 0)
+        SizedBox(
+          height: skyline,
+          width: double.infinity,
+          child: ListenableBuilder(
+            listenable: Listenable.merge([_userIdCtrl, _passCtrl]),
+            builder: (_, __) => FormSkyline(
+              hasUser: _userIdCtrl.text.trim().isNotEmpty,
+              hasPassword: _passCtrl.text.isNotEmpty,
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  InputDecoration _decoration(IconData icon, {Widget? suffix}) {
+    OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c, width: w),
+        );
+    return InputDecoration(
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      prefixIcon: Padding(
+        padding: const EdgeInsets.only(left: 16, right: 12),
+        child: Icon(icon, size: 22),
+      ),
+      prefixIconConstraints: const BoxConstraints(minHeight: 48),
+      // Green while typing in this field, quiet otherwise
+      prefixIconColor: WidgetStateColor.resolveWith((s) =>
+          s.contains(WidgetState.error)
+              ? AppColors.brick
+              : s.contains(WidgetState.focused)
+                  ? AppColors.green
+                  : AppColors.muted),
+      suffixIcon: suffix,
+      errorStyle: const TextStyle(fontSize: 14, color: AppColors.brick),
+      enabledBorder: border(const Color(0xFF86A594), 1),
+      focusedBorder: border(AppColors.green, 2),
+      errorBorder: border(AppColors.brick, 1),
+      focusedErrorBorder: border(AppColors.brick, 2),
+    );
+  }
+
+  Widget _form({bool compact = false}) {
+    return AutofillGroup(
       child: Form(
         key: _formKey,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Card header
-            Row(children: [
-              Image.asset(
-                CompanyInfo.logoAsset,
-                width: 44, height: 44,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(
-                    Icons.grid_view_rounded, color: _kAccent, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(CompanyInfo.name,
-                      style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1A1A2E))),
-                  const Text('Sign in to your account',
-                      style: TextStyle(fontSize: 12, color: Colors.grey)),
-                ],
-              ),
-            ]),
-
-            const SizedBox(height: 30),
-
-            _fieldLabel('User ID'),
-            const SizedBox(height: 6),
+            Text('Sign in',
+                style: TextStyle(
+                    fontSize: compact ? 34 : 44, height: 1.05, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            const Text('Use the user ID your administrator gave you.',
+                style: TextStyle(fontSize: 17, color: Color(0xFF45574D))),
+            SizedBox(height: compact ? 20 : 30),
+            _label('User ID'),
             TextFormField(
               controller: _userIdCtrl,
-              keyboardType: TextInputType.text,
-              style: const TextStyle(fontSize: 14),
-              decoration: _inputDeco(
-                hint: 'Enter your user ID',
-                icon: Icons.badge_outlined,
-              ),
-              validator: (v) => v!.isEmpty ? 'User ID is required' : null,
+              autofillHints: const [AutofillHints.username],
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              decoration: _decoration(Icons.person_outline_rounded),
+              style: const TextStyle(fontSize: 16),
+              validator: (v) =>
+                  (v ?? '').trim().isEmpty ? 'Enter your user ID' : null,
             ),
-
             const SizedBox(height: 18),
-
-            _fieldLabel('Password'),
-            const SizedBox(height: 6),
+            _label('Password'),
             TextFormField(
               controller: _passCtrl,
               obscureText: _obscure,
-              style: const TextStyle(fontSize: 14),
-              decoration: _inputDeco(
-                hint: 'Enter your password',
-                icon: Icons.lock_outline,
+              autofillHints: const [AutofillHints.password],
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _login(),
+              style: const TextStyle(fontSize: 16),
+              decoration: _decoration(
+                Icons.lock_outline_rounded,
                 suffix: IconButton(
+                  tooltip: _obscure ? 'Show password' : 'Hide password',
                   icon: Icon(
-                    _obscure
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    color: Colors.grey.shade400,
-                    size: 18,
-                  ),
+                      _obscure
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      color: AppColors.muted,
+                      size: 20),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ),
-              validator: (v) => v!.isEmpty ? 'Password is required' : null,
+              validator: (v) =>
+                  (v ?? '').isEmpty ? 'Enter your password' : null,
             ),
-
-            const SizedBox(height: 28),
-
+            // The error opens in place, next to what needs fixing
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              alignment: Alignment.topCenter,
+              child: _error == null
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.error_outline_rounded,
+                                  size: 20, color: AppColors.brick),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(_error!,
+                                    style: const TextStyle(
+                                        fontSize: 15,
+                                        color: AppColors.brick)),
+                              ),
+                            ]),
+                      ),
+                    ),
+            ),
+            SizedBox(height: compact ? 22 : 26),
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 58,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _kAccent,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
                 onPressed: _loading ? null : _login,
+                style: ElevatedButton.styleFrom(
+                    disabledBackgroundColor: AppColors.green,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12))),
                 child: _loading
                     ? const ButtonLoader()
-                    : const Text('Sign In',
+                    : const Text('Sign in',
                         style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w600)),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            Center(
-              child: Text(
-                'v1.0.0',
-                style: TextStyle(color: Colors.grey.shade400, fontSize: 11),
+                            fontSize: 19, fontWeight: FontWeight.w600)),
               ),
             ),
           ],
@@ -273,217 +248,53 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Widget _fieldLabel(String text) => Text(text,
-      style: const TextStyle(
-          fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1A1A2E)));
-
-  InputDecoration _inputDeco({
-    required String hint,
-    required IconData icon,
-    Widget? suffix,
-  }) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
-      prefixIcon: Icon(icon, color: Colors.grey.shade400, size: 18),
-      suffixIcon: suffix,
-      filled: true,
-      fillColor: _kBg,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: Colors.grey.shade200, width: 1)),
-      focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: _kAccent, width: 1.5)),
-      errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Colors.red, width: 1)),
-      focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Colors.red, width: 1.5)),
-    );
-  }
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(text,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+      );
 }
-
-// ── Brand panel (desktop left side) ──────────────────────────────────────────
 
 class _BrandPanel extends StatelessWidget {
   const _BrandPanel();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [_kPrimary, Color(0xFF2A5940)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Stack(children: [
-        // Decorative circles
-        const Positioned(
-          top: -70,
-          right: -70,
-          child: _Circle(280, 0.04),
-        ),
-        const Positioned(
-          bottom: 50,
-          left: -90,
-          child: _Circle(330, 0.04),
-        ),
-        const Positioned(
-          bottom: -50,
-          right: 60,
-          child: _Circle(190, 0.05),
-        ),
-
-        // Content
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(48),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Brand mark
-                Row(children: [
-                  Image.asset(
-                    CompanyInfo.logoAsset,
-                    width: 56, height: 56,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Icon(
-                        Icons.grid_view_rounded, color: Colors.white, size: 26),
-                  ),
-                  const SizedBox(width: 14),
-                  Text(CompanyInfo.name,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.5)),
-                ]),
-
-                const Spacer(),
-
-                // Headline
-                const Text('Manage materials,\nsmarter.',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        height: 1.25)),
-                const SizedBox(height: 14),
-                const Text(
-                  'From godown to dispatch — every unit tracked,\nevery movement recorded.',
-                  style: TextStyle(
-                      color: Colors.white60, fontSize: 14, height: 1.6),
-                ),
-
-                const SizedBox(height: 40),
-
-                // Feature tiles
-                const _FeatureTile(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'Inventory Control',
-                  subtitle: 'Real-time stock tracking across all locations',
-                ),
-                const SizedBox(height: 18),
-                const _FeatureTile(
-                  icon: Icons.location_on_outlined,
-                  title: 'Multi-Location',
-                  subtitle: 'Centralized godown & warehouse management',
-                ),
-                const SizedBox(height: 18),
-                const _FeatureTile(
-                  icon: Icons.bar_chart_outlined,
-                  title: 'Analytics & Reports',
-                  subtitle: 'Live insights into inward, outward & expenses',
-                ),
-
-                const Spacer(),
-
-                // Trust badge
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.07),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12), width: 1),
-                  ),
-                  child: const Row(children: [
-                    Icon(Icons.verified_outlined,
-                        color: Color(0xFF81C784), size: 15),
-                    SizedBox(width: 8),
-                    Text('Secure · Role-based access · Enterprise ready',
-                        style: TextStyle(color: Colors.white54, fontSize: 12)),
-                  ]),
-                ),
-              ],
-            ),
+  Widget build(BuildContext context) => Container(
+        color: AppColors.forest,
+        height: double.infinity,
+        padding: const EdgeInsets.all(56),
+        child: LayoutBuilder(
+          builder: (_, c) => Align(
+            alignment: Alignment.bottomLeft,
+            child: _Brand(markSize: (c.maxHeight * 0.55).clamp(140, 420)),
           ),
         ),
-      ]),
-    );
-  }
+      );
 }
 
-class _Circle extends StatelessWidget {
-  final double size;
-  final double opacity;
-  const _Circle(this.size, this.opacity);
+class _Brand extends StatelessWidget {
+  final double markSize;
+  final bool center;
+  const _Brand({required this.markSize, this.center = false});
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: opacity),
-      ),
-    );
-  }
-}
-
-class _FeatureTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  const _FeatureTile(
-      {required this.icon, required this.title, required this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: const Color(0xFF81C784), size: 18),
-      ),
-      const SizedBox(width: 14),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600)),
-            const SizedBox(height: 3),
-            Text(subtitle,
-                style: const TextStyle(color: Colors.white54, fontSize: 12)),
-          ],
-        ),
-      ),
-    ]);
-  }
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment:
+            center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+        children: [
+          LogoMark(size: markSize, onDark: true, animate: true),
+          SizedBox(height: center ? 18 : 32),
+          Text(CompanyInfo.name,
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: center ? 30 : 52,
+                  height: 1.05,
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(CompanyInfo.tagline,
+              style: TextStyle(
+                  color: const Color(0xFFB9D9C8), fontSize: center ? 15 : 19)),
+        ],
+      );
 }

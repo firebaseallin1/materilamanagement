@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../theme/app_theme.dart';
+import 'logo_mark.dart';
 
 // ── Generic List Screen ────────────────────────────────────────────────────────
 class BaseListScreen extends StatefulWidget {
@@ -188,10 +190,11 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 64, color: Colors.grey[300]),
-          const SizedBox(height: 16),
+          Icon(icon, size: 44, color: AppColors.green),
+          const SizedBox(height: 12),
           Text(message,
-              style: TextStyle(color: Colors.grey[500], fontSize: 16)),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.muted, fontSize: 16)),
         ],
       ),
     );
@@ -203,8 +206,8 @@ Future<bool> confirmDelete(BuildContext context) async {
   return await showDialog<bool>(
         context: context,
         builder: (_) => AlertDialog(
-          title: const Text('Confirm Delete'),
-          content: const Text('Are you sure you want to delete this item?'),
+          title: const Text('Delete this item?'),
+          content: const Text('It will be removed from your records.'),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -212,7 +215,7 @@ Future<bool> confirmDelete(BuildContext context) async {
             ElevatedButton(
               onPressed: () => Navigator.pop(context, true),
               style:
-                  ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                  ElevatedButton.styleFrom(backgroundColor: AppColors.brick),
               child: const Text('Delete'),
             ),
           ],
@@ -233,7 +236,7 @@ void showSnack(BuildContext context, String msg, {bool error = false}) {
       const SizedBox(width: 10),
       Expanded(child: Text(msg, style: const TextStyle(fontSize: 13))),
     ]),
-    backgroundColor: const Color(0xFF16A34A),
+    backgroundColor: AppColors.tower,
     behavior: SnackBarBehavior.floating,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     margin: const EdgeInsets.all(14),
@@ -270,13 +273,13 @@ Future<void> showAppDialog(
     AppDialogType.error   => (
         title: 'Something went wrong',
         icon: Icons.error_rounded,
-        color: const Color(0xFFDC2626),
+        color: AppColors.brick,
         btnLabel: 'OK',
       ),
     AppDialogType.success => (
         title: 'Success',
         icon: Icons.check_circle_rounded,
-        color: const Color(0xFF16A34A),
+        color: AppColors.green,
         btnLabel: 'Done',
       ),
     AppDialogType.warning => (
@@ -312,215 +315,73 @@ class _AppDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      elevation: 0,
-      backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Container(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        margin: const EdgeInsets.only(top: 40),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.15),
-              blurRadius: 30,
-              offset: const Offset(0, 12),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Icon badge sits above the card top edge
-            Transform.translate(
-              offset: const Offset(0, -40),
-              child: Container(
-                width: 76,
-                height: 76,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [color, color.withValues(alpha: 0.70)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: 0.35),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // The icon lands just after the dialog, to draw the eye to it
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: reduceMotion(context) ? 1 : 0.4, end: 1),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutBack,
+                builder: (_, v, child) =>
+                    Transform.scale(scale: v, child: child),
+                child: Icon(icon, color: color, size: 40),
+              ),
+              const SizedBox(height: 14),
+              Text(title,
+                  style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink)),
+              const SizedBox(height: 6),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Text(message,
+                      style: const TextStyle(
+                          fontSize: 15, color: AppColors.muted, height: 1.45)),
                 ),
-                child: Icon(icon, color: Colors.white, size: 36),
               ),
-            ),
-            // Compensate for the translate offset
-            const SizedBox(height: 0),
-            Transform.translate(
-              offset: const Offset(0, -28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF111827),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      color: Color(0xFF6B7280),
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: color,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: Text(
-                        btnLabel,
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  autofocus: true,
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(backgroundColor: color),
+                  child: Text(btnLabel,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600)),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-      ), // ConstrainedBox
     );
   }
 }
 
 // ── App Loader ─────────────────────────────────────────────────────────────────
-class AppLoader extends StatefulWidget {
+class AppLoader extends StatelessWidget {
   final String? message;
   const AppLoader({super.key, this.message});
-
-  @override
-  State<AppLoader> createState() => _AppLoaderState();
-}
-
-class _AppLoaderState extends State<AppLoader> with TickerProviderStateMixin {
-  late AnimationController _dotCtrl;
-  late AnimationController _pulseCtrl;
-  late List<Animation<double>> _dotAnims;
-  late Animation<double> _pulseAnim;
-
-  static const _green = Color(0xFF2E7D52);
-  static const _greenLight = Color(0xFF43A047);
-
-  @override
-  void initState() {
-    super.initState();
-    _dotCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
-    _dotAnims = List.generate(3, (i) => Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(
-        parent: _dotCtrl,
-        curve: Interval(i * 0.2, i * 0.2 + 0.5, curve: Curves.easeInOut),
-      ),
-    ));
-    _pulseCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat(reverse: true);
-    _pulseAnim = Tween<double>(begin: 0.92, end: 1.06).animate(
-      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _dotCtrl.dispose();
-    _pulseCtrl.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        // Pulsing brand icon
-        AnimatedBuilder(
-          animation: _pulseAnim,
-          builder: (_, __) => Transform.scale(
-            scale: _pulseAnim.value,
-            child: Container(
-              width: 76, height: 76,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [_green, _greenLight],
-                ),
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: [
-                  BoxShadow(
-                    color: _green.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: const Icon(Icons.inventory_2_rounded, color: Colors.white, size: 34),
-            ),
-          ),
-        ),
-        const SizedBox(height: 30),
-        // Bouncing dots
-        AnimatedBuilder(
-          animation: _dotCtrl,
-          builder: (_, __) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(3, (i) {
-              final t = _dotAnims[i].value;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: Transform.translate(
-                  offset: Offset(0, -10 * t),
-                  child: Container(
-                    width: 9, height: 9,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _green.withValues(alpha: 0.35 + 0.65 * t),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-        if (widget.message != null) ...[
-          const SizedBox(height: 18),
-          Text(
-            widget.message!,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: _green.withValues(alpha: 0.65),
-            ),
-          ),
+        const LogoMark(size: 72, loop: true),
+        if (message != null) ...[
+          const SizedBox(height: 20),
+          Text(message!,
+              style: const TextStyle(fontSize: 15, color: AppColors.muted)),
         ],
       ]),
     );

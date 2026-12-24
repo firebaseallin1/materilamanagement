@@ -124,7 +124,7 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
     return LayoutBuilder(builder: (context, constraints) {
       final isDesktop = constraints.maxWidth >= 800;
       return Scaffold(
-        backgroundColor: const Color(0xFFF4F6F8),
+        backgroundColor: const Color(0xFFF2F6F3),
         body: Column(children: [
           ScreenHeader(
             title: 'Employees',
@@ -353,7 +353,7 @@ class _DesktopTable extends StatelessWidget {
                         Expanded(
                           child: Text(emp['name'] ?? '—',
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF111827))),
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF10241A))),
                         ),
                       ]),
                     ),
@@ -403,7 +403,7 @@ class _DesktopTable extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Icon(Icons.edit_outlined,
-                            size: 16, color: Color(0xFF2E7D52)),
+                            size: 16, color: Color(0xFF067A49)),
                       ),
                     ),
                   ]),
@@ -490,7 +490,7 @@ class _MobileList extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.edit_outlined,
-                    size: 17, color: Color(0xFF2E7D52)),
+                    size: 17, color: Color(0xFF067A49)),
               ),
             ),
           ),
@@ -609,8 +609,8 @@ class _EmployeeFormPanelState extends State<_EmployeeFormPanel> {
 
   bool get _isEdit => widget.employee != null;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
 
   @override
   void initState() {
@@ -970,7 +970,7 @@ class _EmployeeFormPanelState extends State<_EmployeeFormPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_primary, Color(0xFF1E6F5C)],
+              colors: [_primary, Color(0xFF0A6B45)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1055,7 +1055,7 @@ class _EmployeeFormPanelState extends State<_EmployeeFormPanel> {
                         // ignore: deprecated_member_use
                         value: _branchId,
                         decoration: _fieldDecoration('Branch', Icons.store_outlined),
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                        style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                         borderRadius: BorderRadius.circular(10),
                         hint: const Text('Select Branch'),
                         isExpanded: true,
@@ -1082,7 +1082,7 @@ class _EmployeeFormPanelState extends State<_EmployeeFormPanel> {
                       style: TextStyle(
                         fontSize: 13,
                         color: _joiningDate != null
-                            ? const Color(0xFF1A1A2E)
+                            ? const Color(0xFF10241A)
                             : Colors.grey,
                       ),
                     ),
@@ -1152,7 +1152,7 @@ class _EmployeeFormPanelState extends State<_EmployeeFormPanel> {
                         gradient: _saving
                             ? null
                             : const LinearGradient(
-                                colors: [_primary, Color(0xFF1E6F5C)],
+                                colors: [_primary, Color(0xFF0A6B45)],
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
                               ),

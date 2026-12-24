@@ -5,8 +5,8 @@ import '../../widgets/screen_header.dart';
 
 const _plGreen  = Color(0xFF16A34A);
 const _plRed    = Color(0xFFDC2626);
-const _plPrimary = Color(0xFF1B3A27);
-const _plBg     = Color(0xFFF4F6F8);
+const _plPrimary = Color(0xFF0B4A2E);
+const _plBg     = Color(0xFFF2F6F3);
 const _plBorder = Color(0xFFE5E7EB);
 
 class ProfitLossScreen extends StatelessWidget {
@@ -120,6 +120,7 @@ class _PLViewState extends State<_PLView> {
     'expense'     => 'Expense Payments',
     'measurement' => 'Measurement Payments',
     'regular'     => 'Regular Payments',
+    'vendor'      => 'Vendor Payments',
     _             => 'Other',
   };
 

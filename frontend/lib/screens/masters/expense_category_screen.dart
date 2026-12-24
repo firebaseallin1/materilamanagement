@@ -22,7 +22,7 @@ class _ExpenseCategoryScreenState extends State<ExpenseCategoryScreen> {
   int _tabIndex = 0; // 0=All  1=Active  2=Inactive
   String _sortBy = 'name_asc';
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _orange = Color(0xFFEA580C);
 
   List get _filtered {
@@ -391,7 +391,7 @@ class _ExpenseCategoryScreenState extends State<ExpenseCategoryScreen> {
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF10241A))),
               const SizedBox(height: 2),
               Text(
                 desc.isNotEmpty ? desc : 'No description',
@@ -427,7 +427,7 @@ class _ExpenseCategoryScreenState extends State<ExpenseCategoryScreen> {
             style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF111827)),
+                color: Color(0xFF10241A)),
             overflow: TextOverflow.ellipsis),
       ),
     ]);
@@ -533,7 +533,7 @@ class _ExpenseCategoryScreenState extends State<ExpenseCategoryScreen> {
             style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(message,
             textAlign: TextAlign.center,
@@ -580,7 +580,7 @@ class _ExpenseCategoryScreenState extends State<ExpenseCategoryScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -647,9 +647,9 @@ class _ExpenseCategoryFormPanelState
   bool _saving = false;
   bool _isActive = true;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
-  static const _gradient2 = Color(0xFF1E6F5C);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
+  static const _gradient2 = Color(0xFF0A6B45);
 
   bool get _isEdit =>
       widget.category != null && widget.category!['_id'] != null;

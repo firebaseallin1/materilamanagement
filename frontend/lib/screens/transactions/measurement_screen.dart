@@ -8,8 +8,8 @@ import '../../services/measurement_pdf.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/screen_header.dart';
 
-const _msPrimary = Color(0xFF1B3A27);
-const _msBlue = Color(0xFF2E7D52);
+const _msPrimary = Color(0xFF0B4A2E);
+const _msBlue = Color(0xFF067A49);
 const _msGreen = Color(0xFF16A34A);
 const _msRed = Color(0xFFDC2626);
 
@@ -458,7 +458,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
                   style: TextStyle(
                       fontSize: 12,
                       color: dt != null
-                          ? const Color(0xFF111827)
+                          ? const Color(0xFF10241A)
                           : const Color(0xFF9CA3AF)),
                 ),
               ),
@@ -545,7 +545,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
                 isExpanded: true,
                 borderRadius: BorderRadius.circular(8),
                 style: const TextStyle(
-                    fontSize: 12, color: Color(0xFF111827)),
+                    fontSize: 12, color: Color(0xFF10241A)),
                 items: [
                   const DropdownMenuItem(
                       value: null,
@@ -569,7 +569,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
                 isExpanded: true,
                 borderRadius: BorderRadius.circular(8),
                 style: const TextStyle(
-                    fontSize: 12, color: Color(0xFF111827)),
+                    fontSize: 12, color: Color(0xFF10241A)),
                 items: [
                   const DropdownMenuItem(
                       value: null,
@@ -595,7 +595,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
                 isExpanded: true,
                 borderRadius: BorderRadius.circular(8),
                 style: const TextStyle(
-                    fontSize: 12, color: Color(0xFF111827)),
+                    fontSize: 12, color: Color(0xFF10241A)),
                 items: [
                   const DropdownMenuItem(
                       value: null,
@@ -641,7 +641,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
             decoration: dropDec('All Locations', Icons.place_outlined),
             isExpanded: true,
             borderRadius: BorderRadius.circular(8),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             items: [
               const DropdownMenuItem(
                   value: null,
@@ -661,7 +661,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
             decoration: dropDec('All Floors', Icons.layers_outlined),
             isExpanded: true,
             borderRadius: BorderRadius.circular(8),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             items: [
               const DropdownMenuItem(
                   value: null,
@@ -681,7 +681,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
             decoration: dropDec('All Work Types', Icons.notes_rounded),
             isExpanded: true,
             borderRadius: BorderRadius.circular(8),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             items: [
               const DropdownMenuItem(
                   value: null,
@@ -720,7 +720,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
   Color _accentColor(int i) {
     const p = [
       Color(0xFF16A34A),
-      Color(0xFF2E7D52),
+      Color(0xFF067A49),
       Color(0xFF0D9488),
       Color(0xFF8B5CF6),
       Color(0xFFEA580C),
@@ -826,7 +826,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
                                         style: const TextStyle(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w700,
-                                            color: Color(0xFF111827)),
+                                            color: Color(0xFF10241A)),
                                         overflow: TextOverflow.ellipsis),
                                   ),
                                   _actionMenu(item),
@@ -984,7 +984,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
                 value: 'pdf',
                 child: Row(children: [
                   Icon(Icons.picture_as_pdf_outlined,
-                      size: 14, color: Color(0xFF1B3A27)),
+                      size: 14, color: Color(0xFF0B4A2E)),
                   SizedBox(width: 8),
                   Text('Print / PDF', style: TextStyle(fontSize: 13)),
                 ])),
@@ -1014,13 +1014,13 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2E7D52))),
+                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF067A49))),
                       SizedBox(height: 20),
                       Text('Generating PDF…',
                           style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF1B3A27))),
+                              color: Color(0xFF0B4A2E))),
                       SizedBox(height: 6),
                       Text('Please wait',
                           style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
@@ -1064,7 +1064,7 @@ class _MeasurementScreenState extends State<MeasurementScreen> {
               style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF111827))),
+                  color: Color(0xFF10241A))),
           const SizedBox(height: 4),
           const Text('Add your first measurement entry to get started.',
               style: TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
@@ -1436,7 +1436,7 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
                         decoration:
                             _fieldDec('Branch', icon: Icons.store_outlined),
                         style: const TextStyle(
-                            fontSize: 13, color: Color(0xFF1A1A2E)),
+                            fontSize: 13, color: Color(0xFF10241A)),
                         borderRadius: BorderRadius.circular(8),
                         isExpanded: true,
                         items: _branches
@@ -1787,7 +1787,7 @@ class _MeasurementFormScreenState extends State<MeasurementFormScreen> {
                       isExpanded: true,
                       borderRadius: BorderRadius.circular(6),
                       style: const TextStyle(
-                          fontSize: 11, color: Color(0xFF111827)),
+                          fontSize: 11, color: Color(0xFF10241A)),
                       items: [
                         const DropdownMenuItem<String>(
                             value: null,
@@ -2130,7 +2130,7 @@ class _MeasurementFormPanelState extends State<MeasurementFormPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [_msPrimary, Color(0xFF1E6F5C)],
+            colors: [_msPrimary, Color(0xFF0A6B45)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -2271,7 +2271,7 @@ class _MeasurementFormPanelState extends State<MeasurementFormPanel> {
                         key: ValueKey('br_$_branchId'),
                         initialValue: _branchId,
                         decoration: _fd('Branch', icon: Icons.store_outlined),
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                        style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                         borderRadius: BorderRadius.circular(8),
                         isExpanded: true,
                         items: _branches.map<DropdownMenuItem<String>>((b) =>
@@ -2572,7 +2572,7 @@ class _MeasurementFormPanelState extends State<MeasurementFormPanel> {
                       isExpanded: true,
                       borderRadius: BorderRadius.circular(5),
                       style: const TextStyle(
-                          fontSize: 11, color: Color(0xFF111827)),
+                          fontSize: 11, color: Color(0xFF10241A)),
                       items: [
                         const DropdownMenuItem<String>(
                             value: null,

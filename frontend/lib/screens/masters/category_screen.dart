@@ -24,7 +24,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   final _searchCtrl = TextEditingController();
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _green = Color(0xFF16A34A);
 
   List get _filtered {
@@ -380,7 +380,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF10241A))),
               const SizedBox(height: 2),
               Text(c['description'] ?? 'â€"',
                   style:
@@ -405,7 +405,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
             style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF111827)),
+                color: Color(0xFF10241A)),
             overflow: TextOverflow.ellipsis),
       ),
     ]);
@@ -513,7 +513,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -574,8 +574,8 @@ class _CategoryFormPanelState extends State<CategoryFormPanel> {
   bool _saving = false;
   bool _isActive = true;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
 
   @override
   void initState() {
@@ -704,7 +704,7 @@ class _CategoryFormPanelState extends State<CategoryFormPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_primary, Color(0xFF1E6F5C)],
+              colors: [_primary, Color(0xFF0A6B45)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -805,7 +805,7 @@ class _CategoryFormPanelState extends State<CategoryFormPanel> {
                         gradient: _saving
                             ? null
                             : const LinearGradient(
-                                colors: [_primary, Color(0xFF1E6F5C)],
+                                colors: [_primary, Color(0xFF0A6B45)],
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
                               ),
@@ -861,7 +861,7 @@ class _MaterialScreenState extends State<MaterialScreen> {
 
   final _searchCtrl = TextEditingController();
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _green = Color(0xFF16A34A);
 
   List get _filtered {
@@ -1178,7 +1178,7 @@ class _MaterialScreenState extends State<MaterialScreen> {
             style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF111827)),
+                color: Color(0xFF10241A)),
             overflow: TextOverflow.ellipsis),
       ),
     ]);
@@ -1259,7 +1259,7 @@ class _MaterialScreenState extends State<MaterialScreen> {
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF10241A))),
               const SizedBox(height: 2),
               Text(
                 '${item['category']?['name'] ?? 'â€"'}  Â·  ${item['unit'] ?? ''}',
@@ -1328,7 +1328,7 @@ class _MaterialScreenState extends State<MaterialScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -1392,8 +1392,8 @@ class _MaterialFormPanelState extends State<MaterialFormPanel> {
   bool _saving = false;
   bool _isActive = true;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
 
   @override
   void initState() {
@@ -1530,7 +1530,7 @@ class _MaterialFormPanelState extends State<MaterialFormPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_primary, Color(0xFF1E6F5C)],
+              colors: [_primary, Color(0xFF0A6B45)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1610,7 +1610,7 @@ class _MaterialFormPanelState extends State<MaterialFormPanel> {
                     decoration:
                         _fieldDecoration('Category', Icons.category_outlined),
                     style: const TextStyle(
-                        fontSize: 13, color: Color(0xFF1A1A2E)),
+                        fontSize: 13, color: Color(0xFF10241A)),
                     borderRadius: BorderRadius.circular(10),
                     items: widget.categories
                         .map<DropdownMenuItem<String>>((c) => DropdownMenuItem(
@@ -1627,7 +1627,7 @@ class _MaterialFormPanelState extends State<MaterialFormPanel> {
                     decoration:
                         _fieldDecoration('Unit', Icons.straighten_rounded),
                     style:
-                        const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                        const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                     borderRadius: BorderRadius.circular(10),
                     items: [
                       'pcs',
@@ -1680,7 +1680,7 @@ class _MaterialFormPanelState extends State<MaterialFormPanel> {
                           gradient: _saving
                               ? null
                               : const LinearGradient(
-                                  colors: [_primary, Color(0xFF1E6F5C)],
+                                  colors: [_primary, Color(0xFF0A6B45)],
                                   begin: Alignment.centerLeft,
                                   end: Alignment.centerRight,
                                 ),

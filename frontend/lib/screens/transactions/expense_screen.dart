@@ -6,7 +6,7 @@ import '../../services/auth_service.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/screen_header.dart';
 
-const _expPrimary = Color(0xFF111827);
+const _expPrimary = Color(0xFF10241A);
 const _expGreen = Color(0xFF16A34A);
 const _expAccent = Color(0xFFEA580C);
 
@@ -210,7 +210,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
       lastDate: last,
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
-          colorScheme: const ColorScheme.light(primary: Color(0xFF2E7D52)),
+          colorScheme: const ColorScheme.light(primary: Color(0xFF067A49)),
         ),
         child: child!,
       ),
@@ -334,7 +334,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
     final cats = _allCategories;
     final branches = _allBranches;
     final fmt = DateFormat('dd MMM yyyy');
-    const green = Color(0xFF2E7D52);
+    const green = Color(0xFF067A49);
 
     InputDecoration dropDec(String hint, IconData icon) => InputDecoration(
           hintText: hint,
@@ -378,7 +378,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
                   style: TextStyle(
                       fontSize: 12,
                       color: date != null
-                          ? const Color(0xFF111827)
+                          ? const Color(0xFF10241A)
                           : const Color(0xFF9CA3AF)),
                 ),
               ),
@@ -439,7 +439,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
                 child: TextField(
                   controller: _searchCtrl,
                   onChanged: (v) => setState(() => _search = v),
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF111827)),
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                   decoration: const InputDecoration(
                     hintText: 'Search...',
                     hintStyle:
@@ -464,7 +464,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
                 decoration: dropDec('All Categories', Icons.category_outlined),
                 isExpanded: true,
                 borderRadius: BorderRadius.circular(8),
-                style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+                style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
                 items: [
                   const DropdownMenuItem(
                       value: null,
@@ -483,7 +483,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
                 decoration: dropDec('All Branches', Icons.store_outlined),
                 isExpanded: true,
                 borderRadius: BorderRadius.circular(8),
-                style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+                style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
                 items: [
                   const DropdownMenuItem(
                       value: null,
@@ -527,7 +527,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             decoration: dropDec('All Categories', Icons.category_outlined),
             isExpanded: true,
             borderRadius: BorderRadius.circular(8),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             items: [
               const DropdownMenuItem(
                   value: null,
@@ -545,7 +545,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             decoration: dropDec('All Branches', Icons.store_outlined),
             isExpanded: true,
             borderRadius: BorderRadius.circular(8),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             items: [
               const DropdownMenuItem(
                   value: null,
@@ -719,7 +719,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
                                     style: const TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
-                                        color: Color(0xFF111827))),
+                                        color: Color(0xFF10241A))),
                                 const SizedBox(height: 3),
                                 Row(children: [
                                   const Icon(Icons.store_outlined,
@@ -863,7 +863,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
                                       style: const TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600,
-                                          color: Color(0xFF111827))),
+                                          color: Color(0xFF10241A))),
                                   const SizedBox(height: 3),
                                   Row(children: [
                                     const Icon(Icons.store_outlined,
@@ -975,7 +975,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
         const SizedBox(height: 14),
         Text(hasFilter ? 'No results found' : 'No expenses yet',
             style: const TextStyle(
-                fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
+                fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
           hasFilter
@@ -1042,8 +1042,8 @@ class _ExpenseFormPanelState extends State<ExpenseFormPanel> {
   bool _saving = false;
 
   static const _formPrimary = Color(0xFF1B5E37);
-  static const _formAccent = Color(0xFF2E7D52);
-  static const _formGradient2 = Color(0xFF1E6F5C);
+  static const _formAccent = Color(0xFF067A49);
+  static const _formGradient2 = Color(0xFF0A6B45);
 
   @override
   void initState() {
@@ -1207,7 +1207,7 @@ class _ExpenseFormPanelState extends State<ExpenseFormPanel> {
                 key: ValueKey('cat_$_category'),
                 initialValue: _category,
                 decoration: _dec('Expense Category', Icons.receipt_long_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 borderRadius: BorderRadius.circular(10),
                 isExpanded: true,
                 items: _expCategories
@@ -1222,7 +1222,7 @@ class _ExpenseFormPanelState extends State<ExpenseFormPanel> {
                 key: ValueKey('branch_$_branchId'),
                 initialValue: _branchId,
                 decoration: _dec('Branch', Icons.store_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 borderRadius: BorderRadius.circular(10),
                 isExpanded: true,
                 items: _branches

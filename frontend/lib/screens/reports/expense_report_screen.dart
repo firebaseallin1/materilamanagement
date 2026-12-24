@@ -10,8 +10,8 @@ import '../../widgets/screen_header.dart';
 
 const _eGreen   = Color(0xFF16A34A);
 const _eOrange  = Color(0xFFEA580C);
-const _ePrimary = Color(0xFF1B3A27);
-const _eBg      = Color(0xFFF4F6F8);
+const _ePrimary = Color(0xFF0B4A2E);
+const _eBg      = Color(0xFFF2F6F3);
 const _eBorder  = Color(0xFFE5E7EB);
 
 class ExpenseReportScreen extends StatelessWidget {

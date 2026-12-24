@@ -52,13 +52,13 @@ class _StockScreenState extends State<StockScreen>
             color: Colors.white,
             child: TabBar(
               controller: _tabCtrl,
-              labelColor: const Color(0xFF2E7D52),
+              labelColor: const Color(0xFF067A49),
               unselectedLabelColor: const Color(0xFF9E9E9E),
               labelStyle:
                   const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               unselectedLabelStyle:
                   const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-              indicatorColor: const Color(0xFF2E7D52),
+              indicatorColor: const Color(0xFF067A49),
               indicatorWeight: 2.5,
               tabs: const [
                 Tab(text: 'Total Stock'),
@@ -489,7 +489,7 @@ class _TotalStockCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(_matIcon(name),
-                      size: 22, color: const Color(0xFF2E7D52)),
+                      size: 22, color: const Color(0xFF067A49)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1172,7 +1172,7 @@ class _MovementsTabState extends State<_MovementsTab> {
 
   // ── Filter Bar ──────────────────────────────────────────────────────────────
 
-  static const _green = Color(0xFF2E7D52);
+  static const _green = Color(0xFF067A49);
   static const _greenLight = Color(0xFFE8F5E9);
 
   Widget _buildFilterBar(int resultCount) {
@@ -2392,8 +2392,8 @@ class _StockFormPanelState extends State<StockFormPanel> {
   double? _availableQty;
   bool _loadingBalance = false;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
 
   @override
   void initState() {
@@ -2605,7 +2605,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_primary, Color(0xFF1E6F5C)],
+              colors: [_primary, Color(0xFF0A6B45)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -2699,7 +2699,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
                             initialValue: _branchId,
                             decoration: _dec('Branch', Icons.store_outlined),
                             style: const TextStyle(
-                                fontSize: 13, color: Color(0xFF1A1A2E)),
+                                fontSize: 13, color: Color(0xFF10241A)),
                             borderRadius: BorderRadius.circular(10),
                             items: _branches
                                 .map<DropdownMenuItem<String>>((b) =>
@@ -2722,7 +2722,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
                             decoration:
                                 _dec('From Branch', Icons.store_outlined),
                             style: const TextStyle(
-                                fontSize: 13, color: Color(0xFF1A1A2E)),
+                                fontSize: 13, color: Color(0xFF10241A)),
                             borderRadius: BorderRadius.circular(10),
                             items: _branches
                                 .map<DropdownMenuItem<String>>((b) =>
@@ -2748,7 +2748,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
                             decoration: _dec('To Branch',
                                 Icons.store_mall_directory_outlined),
                             style: const TextStyle(
-                                fontSize: 13, color: Color(0xFF1A1A2E)),
+                                fontSize: 13, color: Color(0xFF10241A)),
                             borderRadius: BorderRadius.circular(10),
                             items: _branches
                                 .map<DropdownMenuItem<String>>((b) =>
@@ -2920,7 +2920,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
                           initialValue: _materialId,
                           decoration: _dec('Material', Icons.widgets_outlined),
                           style: const TextStyle(
-                              fontSize: 13, color: Color(0xFF1A1A2E)),
+                              fontSize: 13, color: Color(0xFF10241A)),
                           borderRadius: BorderRadius.circular(10),
                           items: _materials
                               .map<DropdownMenuItem<String>>((m) =>
@@ -2995,7 +2995,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
                             ),
                             child: Row(children: [
                               const Icon(Icons.calendar_today_outlined,
-                                  size: 18, color: Color(0xFF2E7D52)),
+                                  size: 18, color: Color(0xFF067A49)),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -3011,7 +3011,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
                                       '${_date.year}',
                                       style: const TextStyle(
                                           fontSize: 13,
-                                          color: Color(0xFF1A1A2E)),
+                                          color: Color(0xFF10241A)),
                                     ),
                                   ],
                                 ),
@@ -3058,7 +3058,7 @@ class _StockFormPanelState extends State<StockFormPanel> {
                                 gradient: _saving
                                     ? null
                                     : const LinearGradient(
-                                        colors: [_primary, Color(0xFF1E6F5C)],
+                                        colors: [_primary, Color(0xFF0A6B45)],
                                         begin: Alignment.centerLeft,
                                         end: Alignment.centerRight,
                                       ),

@@ -438,7 +438,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             isExpanded: true,
             icon: const Icon(Icons.expand_more_rounded,
                 size: 15, color: Color(0xFF6B7280)),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             borderRadius: BorderRadius.circular(8),
             items: [
               const DropdownMenuItem(value: null, child: Text('All Employees')),
@@ -475,7 +475,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             isExpanded: true,
             icon: const Icon(Icons.expand_more_rounded,
                 size: 15, color: Color(0xFF6B7280)),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             borderRadius: BorderRadius.circular(8),
             items: [
               const DropdownMenuItem(value: null, child: Text('All Branches')),
@@ -719,7 +719,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
-                              color: Color(0xFF111827)),
+                              color: Color(0xFF10241A)),
                           overflow: TextOverflow.ellipsis),
                       Text(isPresent ? 'Present' : 'Absent',
                           style: TextStyle(
@@ -776,7 +776,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       fontWeight:
                           total > 0 ? FontWeight.w600 : FontWeight.normal,
                       color: total > 0
-                          ? const Color(0xFF111827)
+                          ? const Color(0xFF10241A)
                           : const Color(0xFF9CA3AF)),
                 )),
           ],
@@ -825,7 +825,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF111827))),
+                  color: Color(0xFF10241A))),
           const SizedBox(height: 2),
           Text('${item['branch']?['name'] ?? '—'}  ·  $date',
               style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
@@ -845,7 +845,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF111827))),
+                    color: Color(0xFF10241A))),
             if (hourRate > 0)
               Text('₹${fmt.format(hourRate)}/hr',
                   style:
@@ -947,8 +947,8 @@ class _AttendanceFormPanelState extends State<AttendanceFormPanel> {
   bool _isPresent = true;
   bool _otEnabled = false;
 
-  static const _primary = Color(0xFF1B3A27);
-  static const _accent = Color(0xFF2E7D52);
+  static const _primary = Color(0xFF0B4A2E);
+  static const _accent = Color(0xFF067A49);
 
   @override
   void initState() {
@@ -1151,7 +1151,7 @@ class _AttendanceFormPanelState extends State<AttendanceFormPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-              colors: [_primary, Color(0xFF1E6F5C)],
+              colors: [_primary, Color(0xFF0A6B45)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight),
           borderRadius: BorderRadius.circular(14),
@@ -1206,7 +1206,7 @@ class _AttendanceFormPanelState extends State<AttendanceFormPanel> {
               DropdownButtonFormField<String>(
                 initialValue: _employeeId,
                 decoration: _dec('Employee', Icons.person_outline_rounded),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 borderRadius: BorderRadius.circular(10),
                 items: _employees.map<DropdownMenuItem<String>>((e) {
                   final active = e['isActive'] ?? true;
@@ -1238,7 +1238,7 @@ class _AttendanceFormPanelState extends State<AttendanceFormPanel> {
               DropdownButtonFormField<String>(
                 initialValue: _branchId,
                 decoration: _dec('Branch', Icons.store_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 borderRadius: BorderRadius.circular(10),
                 items: _branches
                     .map<DropdownMenuItem<String>>((b) => DropdownMenuItem(
@@ -1381,7 +1381,7 @@ class _AttendanceFormPanelState extends State<AttendanceFormPanel> {
                         gradient: _saving
                             ? null
                             : const LinearGradient(
-                                colors: [_primary, Color(0xFF1E6F5C)],
+                                colors: [_primary, Color(0xFF0A6B45)],
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight),
                         color: _saving ? Colors.grey.shade300 : null,

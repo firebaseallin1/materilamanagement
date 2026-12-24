@@ -23,7 +23,7 @@ class _UserCategoryScreenState extends State<UserCategoryScreen> {
   int _tabIndex = 0; // 0=All  1=Active  2=Inactive
   String _sortBy = 'name_asc';
 
-  static const _primary = Color(0xFF111827);
+  static const _primary = Color(0xFF10241A);
   static const _teal = Color(0xFF0D9488);
 
   List get _filtered {
@@ -392,7 +392,7 @@ class _UserCategoryScreenState extends State<UserCategoryScreen> {
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF10241A))),
               const SizedBox(height: 2),
               Text(
                 desc.isNotEmpty ? desc : 'No description',
@@ -436,7 +436,7 @@ class _UserCategoryScreenState extends State<UserCategoryScreen> {
             style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF111827)),
+                color: Color(0xFF10241A)),
             overflow: TextOverflow.ellipsis),
       ),
     ]);
@@ -563,7 +563,7 @@ class _UserCategoryScreenState extends State<UserCategoryScreen> {
             style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(message,
             textAlign: TextAlign.center,
@@ -610,7 +610,7 @@ class _UserCategoryScreenState extends State<UserCategoryScreen> {
             style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF111827))),
+                color: Color(0xFF10241A))),
         const SizedBox(height: 4),
         Text(
             hasFilter
@@ -841,7 +841,7 @@ class _UserCategoryFormPanelState extends State<UserCategoryFormPanel> {
                       style: TextStyle(
                           fontSize: 13,
                           color: _permissions.contains(screen.key)
-                              ? const Color(0xFF111827)
+                              ? const Color(0xFF10241A)
                               : const Color(0xFF6B7280))),
                 ]),
               ),

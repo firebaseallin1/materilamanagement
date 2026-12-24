@@ -164,7 +164,7 @@ class _OutstandingScreenState extends State<OutstandingScreen> {
               isDense: true,
               isExpanded: true,
               icon: const Icon(Icons.expand_more_rounded, size: 15, color: Color(0xFF6B7280)),
-              style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
               borderRadius: BorderRadius.circular(8),
               items: [
                 const DropdownMenuItem(value: null, child: Text('All Branches')),
@@ -284,7 +284,7 @@ class _OutstandingScreenState extends State<OutstandingScreen> {
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(emp['name'] ?? '—',
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-                            color: Color(0xFF111827)),
+                            color: Color(0xFF10241A)),
                         overflow: TextOverflow.ellipsis),
                     if ((emp['empCode'] ?? '').toString().isNotEmpty)
                       Text(emp['empCode'],
@@ -375,7 +375,7 @@ class _OutstandingScreenState extends State<OutstandingScreen> {
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(emp['name'] ?? '—',
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600,
-                        color: Color(0xFF111827))),
+                        color: Color(0xFF10241A))),
                 if ((emp['empCode'] ?? '').toString().isNotEmpty)
                   Text(emp['empCode'],
                       style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
@@ -459,7 +459,7 @@ class _OutstandingScreenState extends State<OutstandingScreen> {
         child: const Icon(Icons.account_balance_outlined, size: 28, color: Color(0xFF9CA3AF))),
       const SizedBox(height: 14),
       const Text('No outstanding records',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF10241A))),
       const SizedBox(height: 4),
       const Text('Add employees and record advances to track outstanding.',
           style: TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
@@ -493,9 +493,9 @@ class _PayFormPanelState extends State<_PayFormPanel> {
   DateTime _date = DateTime.now();
   bool _saving = false;
 
-  static const _primary = Color(0xFF1B3A27);
+  static const _primary = Color(0xFF0B4A2E);
   static const _accent  = Color(0xFF16A34A);
-  static const _gradient2 = Color(0xFF1E6F5C);
+  static const _gradient2 = Color(0xFF0A6B45);
 
   @override
   void initState() {
@@ -697,7 +697,7 @@ class _PayFormPanelState extends State<_PayFormPanel> {
             DropdownButtonFormField<String>(
               value: _paymentMode,
               decoration: _dec('Payment Mode', Icons.credit_card_outlined),
-              style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
               borderRadius: BorderRadius.circular(10),
               items: const [
                 DropdownMenuItem(value: 'cash',   child: Text('Cash')),
@@ -717,7 +717,7 @@ class _PayFormPanelState extends State<_PayFormPanel> {
                 decoration: _dec('Payment Date', Icons.calendar_today_outlined),
                 child: Text(
                   DateFormat('dd MMM yyyy').format(_date),
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 ),
               ),
             ),
@@ -727,7 +727,7 @@ class _PayFormPanelState extends State<_PayFormPanel> {
             DropdownButtonFormField<String>(
               value: _branchId,
               decoration: _dec('Branch', Icons.store_outlined),
-              style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
               borderRadius: BorderRadius.circular(10),
               hint: const Text('Select Branch'),
               isExpanded: true,

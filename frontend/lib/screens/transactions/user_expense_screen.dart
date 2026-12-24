@@ -83,7 +83,7 @@ class _UserExpenseScreenState extends State<UserExpenseScreen> {
       lastDate: DateTime(2100),
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
-            colorScheme: const ColorScheme.light(primary: Color(0xFF2E7D52))),
+            colorScheme: const ColorScheme.light(primary: Color(0xFF067A49))),
         child: child!,
       ),
     );
@@ -207,7 +207,7 @@ class _UserExpenseScreenState extends State<UserExpenseScreen> {
             ),
             child: Row(children: [
               const Icon(Icons.calendar_today_outlined,
-                  size: 13, color: Color(0xFF2E7D52)),
+                  size: 13, color: Color(0xFF067A49)),
               const SizedBox(width: 6),
               Text('$label  ',
                   style:
@@ -216,7 +216,7 @@ class _UserExpenseScreenState extends State<UserExpenseScreen> {
                   style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF10241A))),
             ]),
           ),
         );
@@ -226,10 +226,10 @@ class _UserExpenseScreenState extends State<UserExpenseScreen> {
             initialValue: _userId,
             isExpanded: true,
             borderRadius: BorderRadius.circular(8),
-            style: const TextStyle(fontSize: 12, color: Color(0xFF111827)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF10241A)),
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.person_outline_rounded,
-                  size: 15, color: Color(0xFF2E7D52)),
+                  size: 15, color: Color(0xFF067A49)),
               isDense: true,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -313,7 +313,7 @@ class _UserExpenseScreenState extends State<UserExpenseScreen> {
                 style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF111827))),
+                    color: Color(0xFF10241A))),
             const SizedBox(height: 2),
             Text(
                 [
@@ -380,7 +380,7 @@ class _UserExpenseFormPanelState extends State<UserExpenseFormPanel> {
   DateTime _date = DateTime.now();
   bool _saving = false;
 
-  static const _accent = Color(0xFF2E7D52);
+  static const _accent = Color(0xFF067A49);
 
   @override
   void initState() {
@@ -472,7 +472,7 @@ class _UserExpenseFormPanelState extends State<UserExpenseFormPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-              colors: [Color(0xFF1B5E37), Color(0xFF1E6F5C)],
+              colors: [Color(0xFF1B5E37), Color(0xFF0A6B45)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight),
           borderRadius: BorderRadius.circular(14),
@@ -508,7 +508,7 @@ class _UserExpenseFormPanelState extends State<UserExpenseFormPanel> {
                 initialValue: _category,
                 isExpanded: true,
                 borderRadius: BorderRadius.circular(10),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 decoration:
                     _dec('Expense Category', Icons.category_outlined),
                 items: _categories
@@ -525,7 +525,7 @@ class _UserExpenseFormPanelState extends State<UserExpenseFormPanel> {
                 initialValue: _branchId,
                 isExpanded: true,
                 borderRadius: BorderRadius.circular(10),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 decoration: _dec('Branch', Icons.store_outlined),
                 items: _branches
                     .map<DropdownMenuItem<String>>((b) => DropdownMenuItem(
@@ -553,7 +553,7 @@ class _UserExpenseFormPanelState extends State<UserExpenseFormPanel> {
               DropdownButtonFormField<String>(
                 initialValue: _mode,
                 borderRadius: BorderRadius.circular(10),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF1A1A2E)),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF10241A)),
                 decoration: _dec('Payment Mode', Icons.payments_outlined),
                 items: const [
                   DropdownMenuItem(value: 'cash', child: Text('Cash')),

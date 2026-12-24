@@ -113,10 +113,12 @@ const paymentSchema = new mongoose.Schema({
   referenceNo: { type: String },
   description: { type: String },
   type: { type: String, enum: ['received', 'paid'], required: true },
-  category: { type: String, enum: ['labor', 'transport', 'expense', 'measurement', 'regular', 'user', 'other'], default: 'other' },
+  category: { type: String, enum: ['labor', 'transport', 'expense', 'measurement', 'regular', 'user', 'vendor', 'other'], default: 'other' },
   // User credit payment linkage (category 'user')
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   totalDue: { type: Number },
+  // Vendor payment linkage (category 'vendor')
+  vendor: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', index: true },
   // Employee salary/advance payment linkage
   employee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee' },
   advanceAdjustment: { type: Number, default: 0 },
@@ -161,7 +163,23 @@ const advanceSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 
+// Vendor bills and adjustments. Payments to vendors are Payment records
+// (category 'vendor') so they also count in the payment and profit reports.
+const vendorEntrySchema = new mongoose.Schema({
+  vendor: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', required: true },
+  branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
+  // adjust_add raises what we owe, adjust_less lowers it (returns, discounts)
+  kind: { type: String, enum: ['purchase', 'adjust_add', 'adjust_less'], required: true },
+  refNo: { type: String, trim: true, default: '' },
+  amount: { type: Number, required: true, min: 0.01 },
+  date: { type: Date, required: true, default: Date.now },
+  description: { type: String, trim: true, default: '' },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+}, { timestamps: true });
+vendorEntrySchema.index({ vendor: 1, date: 1 });
+
 module.exports = {
+  VendorEntry: mongoose.model('VendorEntry', vendorEntrySchema),
   Stock: mongoose.model('Stock', stockSchema),
   Measurement: mongoose.model('Measurement', measurementSchema),
   Attendance: mongoose.model('Attendance', attendanceSchema),
