@@ -6,6 +6,7 @@
             "name": "Flutter (Android)",
             "type": "dart",
             "request": "launch",
+            "cwd": "${workspaceFolder}/frontend",
             "program": "lib/main.dart",
             "deviceId": "emulator-5554"
         },
@@ -13,8 +14,19 @@
             "name": "Flutter (Chrome)",
             "type": "dart",
             "request": "launch",
+            "cwd": "${workspaceFolder}/frontend",
             "program": "lib/main.dart",
             "deviceId": "chrome"
+        },
+        {
+            // Uses the database configured in backend/.env
+            "name": "Backend (Node)",
+            "type": "node",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/backend",
+            "runtimeExecutable": "npm",
+            "runtimeArgs": ["run", "dev"],
+            "console": "integratedTerminal"
         }
     ]
 }

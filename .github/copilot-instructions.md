@@ -11,6 +11,8 @@ This is a Flutter project for material management with Material Design support.
 
 ## Key Commands
 
+Run Flutter commands from `frontend/` and Node commands from `backend/`.
+
 - `flutter pub get` - Get dependencies
 - `flutter run` - Run on connected device/emulator
 - `flutter build apk` - Build Android APK
@@ -19,13 +21,14 @@ This is a Flutter project for material management with Material Design support.
 
 ## Project Structure
 
-- `lib/main.dart` - Application entry point
-- `test/` - Test files
-- `pubspec.yaml` - Dependency and project configuration
+- `backend/` - Node.js/Express API
+- `frontend/lib/main.dart` - Application entry point
+- `frontend/test/` - Test files
+- `frontend/pubspec.yaml` - Dependency and project configuration
 
 ## Development
 
-The project uses Flutter's Material Design 3 theme system. Start developing in `lib/main.dart`.
+The project uses Flutter's Material Design 3 theme system. Start developing in `frontend/lib/main.dart`.
 
 ## Resources
 

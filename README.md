@@ -1,85 +1,43 @@
-# Material Management
+# Material Management System
 
-A Flutter application for material management with Material Design.
+One repository for the Flutter app and its Node.js API.
 
-## Getting Started
+| Folder | Contents | Deployed to |
+|---|---|---|
+| `frontend/` | Flutter app (Android and web) | GitHub Pages, by `.github/workflows/deploy.yml` |
+| `backend/` | Express and MongoDB API | Render, with Root Directory set to `backend` |
+| `docs/` | Setup guides and notes | - |
 
-This project is a starting point for a Flutter application.
+Paths in `docs/` such as `lib/...` are relative to `frontend/`.
 
-### Prerequisites
-
-- [Flutter SDK](https://flutter.dev/docs/get-started/install) (version 3.0.0 or higher)
-- A code editor (VS Code, Android Studio, or IntelliJ IDEA)
-- An emulator or physical device for testing
-
-### Installation
-
-1. Navigate to the project directory:
-
-   ```bash
-   cd material_management
-   ```
-
-2. Get the dependencies:
-   ```bash
-   flutter pub get
-   ```
-
-### Running the App
-
-Run the following command to start the application:
+## Run the frontend
 
 ```bash
+cd frontend
+flutter pub get
 flutter run
 ```
 
-### Building for Release
+The API address is `baseUrl` in `frontend/lib/services/api_service.dart`.
 
-#### Android
+## Run the backend
+
+Create `backend/.env` with `PORT`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRE` and `NODE_ENV`. Never commit this file.
 
 ```bash
+cd backend
+npm install
+npm run dev
+```
+
+## Build for release
+
+```bash
+cd frontend
 flutter build apk
+flutter build web --release --base-href /materilamanagement/
 ```
 
-#### iOS
+## Deployment
 
-```bash
-flutter build ios
-```
-
-#### Web
-
-```bash
-flutter build web
-```
-
-## Project Structure
-
-```
-material_management/
-├── lib/
-│   └── main.dart          # Main entry point
-├── test/
-│   └── widget_test.dart  # Widget tests
-├── pubspec.yaml          # Project configuration
-├── .gitignore            # Git ignore rules
-└── README.md             # This file
-```
-
-## Features
-
-- Material Design 3 support
-- State management with StatefulWidget
-- Counter application example
-
-## Additional Resources
-
-- [Flutter Documentation](https://flutter.dev/docs)
-- [Flutter Cookbook](https://flutter.dev/docs/cookbook)
-- [Flutter for Mobile Developers](https://flutter.dev/docs/get-started/flutter-for/ios-devs)
-
-## License
-
-This project is open source and available under the MIT License.
-
-> > > > > > > ede7130 (Initial commit)
+Pushing to `main` deploys what changed: changes in `frontend/` rebuild the GitHub Pages site, and changes in `backend/` redeploy the Render service.
