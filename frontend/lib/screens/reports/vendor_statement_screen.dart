@@ -5,8 +5,8 @@ import '../../services/api_service.dart';
 import '../../services/vendor_ledger.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/report_kit.dart';
 import '../../widgets/screen_header.dart';
-import '../transactions/vendor_entry_screen.dart' show VendorFilters;
 
 /// One vendor's ledger, in the same layout as the statement vendors send, so
 /// the two can be compared line by line. With [transport], the same sheet
@@ -76,7 +76,9 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
           onLayout: (_) async => bytes,
           name: 'Statement_${name}_${isoDay(_from)}_${isoDay(_to)}.pdf');
     } catch (e) {
-      if (mounted) showSnack(context, 'The PDF was not created: $e', error: true);
+      if (mounted) {
+        showSnack(context, 'The PDF was not created: $e', error: true);
+      }
     }
     if (mounted) setState(() => _printing = false);
   }
@@ -93,18 +95,46 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                 ? 'Trips, payments and balance for one transporter'
                 : 'Bills, payments and balance for one vendor',
             onRefresh: _load),
-        VendorFilters(
-          label: _t ? 'Transporter' : 'Vendor',
-          vendors: _vendors,
-          vendorId: _vendorId,
+        ReportFilterBar(
           from: _from,
           to: _to,
-          onChanged: (vendor, from, to) {
-            _vendorId = vendor;
-            _from = from;
-            _to = to;
+          onPeriod: (a, b) {
+            _from = a;
+            _to = b;
             _load();
           },
+          maxWidth: 940,
+          presets: const [
+            ReportPreset.month,
+            ReportPreset.lastMonth,
+            ReportPreset.year,
+          ],
+          extra: [
+            if (_vendors.isNotEmpty)
+              ReportDropdown<String?>(
+                icon: _t
+                    ? Icons.local_shipping_outlined
+                    : Icons.storefront_outlined,
+                maxWidth: 320,
+                value: _vendors.any((v) => v['_id'] == _vendorId)
+                    ? _vendorId
+                    : null,
+                items: [
+                  for (final v in _vendors)
+                    DropdownMenuItem(
+                        value: v['_id'] as String, child: Text('${v['name']}')),
+                ],
+                onChanged: (v) {
+                  _vendorId = v;
+                  _load();
+                },
+              ),
+          ],
+          actions: [
+            if (ledger != null)
+              ReportPrintButton(
+                  onPressed: _loading ? null : _print, busy: _printing),
+          ],
         ),
         Expanded(
           child: _loading
@@ -125,8 +155,9 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 940),
                               child: Column(children: [
+                                const SizedBox(height: 16),
                                 _summary(ledger),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 14),
                                 _Sheet(ledger, _from, _to, transport: _t),
                               ]),
                             ),
@@ -137,25 +168,19 @@ class _VendorStatementScreenState extends State<VendorStatementScreen> {
     );
   }
 
-  Widget _summary(VendorLedger l) => Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(balanceLabel(l.closing),
-                style: const TextStyle(fontSize: 14, color: AppColors.muted)),
-            Text('₹${money(l.closing.abs())}',
-                style: TextStyle(
-                    fontSize: 28,
-                    height: 1.15,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: kTabular,
-                    color: l.closing > 0 ? AppColors.brick : AppColors.green)),
-          ]),
-        ),
-        ElevatedButton.icon(
-          onPressed: _printing ? null : _print,
-          icon: const Icon(Icons.print_outlined, size: 18),
-          label: Text(_printing ? 'Creating PDF' : 'Print or save PDF'),
-        ),
+  Widget _summary(VendorLedger l) => FigureStrip([
+        ReportFigure(l.opening < 0 ? 'Opening, paid ahead' : 'Opening balance',
+            rupees(l.opening.abs())),
+        ReportFigure(_t ? 'Trips' : 'Billed',
+            rupees(l.totalDebit - (l.opening > 0 ? l.opening : 0)),
+            op: '+'),
+        ReportFigure(
+            'Paid', rupees(l.totalCredit - (l.opening < 0 ? -l.opening : 0)),
+            color: AppColors.green, op: '−'),
+        ReportFigure(balanceLabel(l.closing), rupees(l.closing.abs()),
+            color: l.closing > 0 ? AppColors.brick : AppColors.green,
+            op: '=',
+            strong: true),
       ]);
 }
 
@@ -206,14 +231,25 @@ class _Sheet extends StatelessWidget {
             const Divider(height: 1, color: AppColors.ink),
             const SizedBox(height: 4),
             if (opening != 0)
-              _row(compact, ledgerDay(from), opening > 0 ? 'To' : 'By',
-                  'Opening Balance', '', '',
+              _row(
+                  compact,
+                  ledgerDay(from),
+                  opening > 0 ? 'To' : 'By',
+                  'Opening Balance',
+                  '',
+                  '',
                   _amount(opening > 0 ? opening : 0),
                   _amount(opening < 0 ? -opening : 0),
                   style: _strong),
             for (final l in ledger.lines)
-              _row(compact, l.first ? ledgerDay(l.date) : '', l.side,
-                  l.particulars, l.type, l.number, _amount(l.debit),
+              _row(
+                  compact,
+                  l.first ? ledgerDay(l.date) : '',
+                  l.side,
+                  l.particulars,
+                  l.type,
+                  l.number,
+                  _amount(l.debit),
                   _amount(l.credit)),
             if (ledger.lines.isEmpty)
               Padding(
@@ -228,8 +264,14 @@ class _Sheet extends StatelessWidget {
             _row(compact, '', '', 'Total', '', '', money(ledger.totalDebit),
                 money(ledger.totalCredit)),
             if (closing != 0)
-              _row(compact, '', closing > 0 ? 'By' : 'To', 'Closing Balance',
-                  '', '', _amount(closing < 0 ? -closing : 0),
+              _row(
+                  compact,
+                  '',
+                  closing > 0 ? 'By' : 'To',
+                  'Closing Balance',
+                  '',
+                  '',
+                  _amount(closing < 0 ? -closing : 0),
                   _amount(closing > 0 ? closing : 0)),
             const Divider(height: 12, color: AppColors.ink),
             _row(compact, '', '', '', '', '', money(ledger.grandTotal),
@@ -292,7 +334,8 @@ class _Sheet extends StatelessWidget {
                 SizedBox(width: 90, child: Text(type, style: style)),
                 SizedBox(
                     width: 80,
-                    child: Text(number, textAlign: TextAlign.right, style: style)),
+                    child:
+                        Text(number, textAlign: TextAlign.right, style: style)),
                 amount(debit),
                 amount(credit),
               ],

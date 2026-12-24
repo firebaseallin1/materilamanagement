@@ -1,33 +1,28 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
-import '../../constants/company_info.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/report_pdf.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/report_kit.dart';
 import '../../widgets/screen_header.dart';
 
-const _atGreen = Color(0xFF16A34A);
-const _atPurple = Color(0xFF7C3AED);
-const _atPrimary = Color(0xFF0B4A2E);
-const _atBg = Color(0xFFF2F6F3);
-const _atBorder = Color(0xFFE5E7EB);
+const _atBorder = AppColors.line;
+const _paidColor = AppColors.green;
 
 class AttendanceReportScreen extends StatelessWidget {
   const AttendanceReportScreen({super.key});
   @override
-  Widget build(BuildContext context) =>const Scaffold(
-        backgroundColor: _atBg,
+  Widget build(BuildContext context) => const Scaffold(
+        backgroundColor: AppColors.paper,
         body: Column(children: [
           ScreenHeader(
               title: 'Attendance Report',
-              subtitle: 'Employee attendance & earnings summary'),
-           Expanded(child: _AttReportView()),
+              subtitle: 'Days worked, overtime and wages for each employee'),
+          Expanded(child: _AttReportView()),
         ]),
       );
 }
@@ -113,7 +108,8 @@ class _AttReportViewState extends State<_AttReportView> {
       ApiService.get('/attendance', params: params),
       ApiService.get('/payments', params: payParams),
       ApiService.get('/attendance/summary', params: summaryParams),
-      if (userMode) ApiService.get('/user-expenses/ledger', params: ledgerParams),
+      if (userMode)
+        ApiService.get('/user-expenses/ledger', params: ledgerParams),
     ]);
     if (!mounted) return;
     Map? ledger;
@@ -121,7 +117,8 @@ class _AttReportViewState extends State<_AttReportView> {
       if (results[3]['success'] == true) {
         ledger = results[3]['data'] as Map?;
       } else {
-        showSnack(context, results[3]['message'] ?? 'Failed to load user credit',
+        showSnack(
+            context, results[3]['message'] ?? 'Failed to load user credit',
             error: true);
       }
     }
@@ -197,365 +194,152 @@ class _AttReportViewState extends State<_AttReportView> {
     return Map.fromEntries(sorted);
   }
 
-  int get _totalPresent => _filteredItems.where((i) => i['isPresent'] == true).length;
-  int get _totalAbsent => _filteredItems.where((i) => i['isPresent'] != true).length;
-  double get _totalOt =>
-      _filteredItems.fold(0.0, (s, i) => s + ((i['otHours'] ?? 0) as num).toDouble());
+  int get _totalPresent =>
+      _filteredItems.where((i) => i['isPresent'] == true).length;
+  int get _totalAbsent =>
+      _filteredItems.where((i) => i['isPresent'] != true).length;
+  double get _totalOt => _filteredItems.fold(
+      0.0, (s, i) => s + ((i['otHours'] ?? 0) as num).toDouble());
   double get _totalEarnings =>
       _empSummary.values.fold(0.0, (s, v) => s + (v['earnings'] as double));
 
   List<Map<String, dynamic>> get _sortedItems {
     final list = List<Map<String, dynamic>>.from(_filteredItems);
     list.sort((a, b) {
-      final da = DateTime.tryParse(((a['date'] ?? '') as String).padRight(10).substring(0, 10)) ?? DateTime(2000);
-      final db = DateTime.tryParse(((b['date'] ?? '') as String).padRight(10).substring(0, 10)) ?? DateTime(2000);
+      final da = DateTime.tryParse(
+              ((a['date'] ?? '') as String).padRight(10).substring(0, 10)) ??
+          DateTime(2000);
+      final db = DateTime.tryParse(
+              ((b['date'] ?? '') as String).padRight(10).substring(0, 10)) ??
+          DateTime(2000);
       return da.compareTo(db);
     });
     return list;
   }
 
-  // ── PDF ───────────────────────────────────────────────────────────────────
+  // ── Printing ──────────────────────────────────────────────────────────────
 
-  Future<void> _generatePdf() async {
-    final summary = _empSummary;
-    final detail = _sortedItems;
+  bool _printing = false;
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14))),
-        contentPadding: EdgeInsets.fromLTRB(24, 24, 24, 20),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(_atGreen)),
-          SizedBox(height: 18),
-          Text('Generating PDF…',
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: _atPrimary)),
-        ]),
-      ),
-    );
+  String get _branchName => _branchId == null
+      ? 'All branches'
+      : '${_branches.firstWhere((b) => b['_id'] == _branchId, orElse: () => {
+            'name': ''
+          })['name']}';
 
-    try {
-      final fontR = await PdfGoogleFonts.notoSansRegular();
-      final fontB = await PdfGoogleFonts.notoSansBold();
-      pw.ImageProvider? logo;
-      try {
-        final d = await rootBundle.load(CompanyInfo.logoAsset);
-        logo = pw.MemoryImage(d.buffer.asUint8List());
-      } catch (_) {}
+  String get _labourName => switch (_labourType) {
+        'ot' => 'OT labour',
+        'normal' => 'Normal labour',
+        _ => 'All labour',
+      };
 
-      final dkGreen = PdfColor.fromHex('1B3A27');
-      final green = PdfColor.fromHex('16A34A');
-      final purple = PdfColor.fromHex('7C3AED');
-      final red = PdfColor.fromHex('DC2626');
-      final grey = PdfColor.fromHex('6B7280');
-      final border = PdfColor.fromHex('E5E7EB');
-      final bgG = PdfColor.fromHex('F0F9F4');
-      final rowAlt = PdfColor.fromHex('FAFAFA');
-      final brName = _branchId == null
-          ? 'All Branches'
-          : (_branches.firstWhere((b) => b['_id'] == _branchId,
-                  orElse: () => {})['name'] ??
-              '—');
-
-      pw.Widget pCell(String t, pw.Font f, PdfColor c,
-              {pw.TextAlign a = pw.TextAlign.left}) =>
-          pw.Padding(
-              padding:
-                  const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              child: pw.Text(t,
-                  textAlign: a,
-                  style: pw.TextStyle(font: f, fontSize: 7.5, color: c)));
-
-      final pdf = pw.Document();
-      pdf.addPage(pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 40),
-        theme: pw.ThemeData.withFont(base: fontR, bold: fontB),
-        maxPages: 500,
-        header: (_) => pw.Column(children: [
-          pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Row(
-                    crossAxisAlignment: pw.CrossAxisAlignment.center,
-                    children: [
-                      if (logo != null) ...[
-                        pw.Image(logo, width: 36, height: 36),
-                        pw.SizedBox(width: 8)
-                      ],
-                      pw.Column(
-                          crossAxisAlignment: pw.CrossAxisAlignment.start,
-                          children: [
-                            pw.Text(CompanyInfo.name,
-                                style: pw.TextStyle(
-                                    font: fontB, fontSize: 13, color: dkGreen)),
-                            pw.Text(CompanyInfo.address,
-                                style: pw.TextStyle(
-                                    font: fontR, fontSize: 7, color: grey)),
-                            pw.Text(CompanyInfo.phone,
-                                style: pw.TextStyle(
-                                    font: fontR, fontSize: 7, color: grey)),
-                          ]),
-                    ]),
-                pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text('ATTENDANCE REPORT',
-                          style: pw.TextStyle(
-                              font: fontB,
-                              fontSize: 11,
-                              color: dkGreen,
-                              letterSpacing: 0.5)),
-                      pw.Text(
-                          '${_dateFmt.format(_from)}  –  ${_dateFmt.format(_to)}',
-                          style: pw.TextStyle(
-                              font: fontR, fontSize: 8, color: grey)),
-                      pw.Text('Branch: $brName',
-                          style: pw.TextStyle(
-                              font: fontR, fontSize: 8, color: grey)),
-                    ]),
-              ]),
-          pw.SizedBox(height: 8),
-          pw.Divider(color: border, thickness: 1),
-        ]),
-        footer: (ctx) => pw.Column(children: [
-          pw.Divider(color: border, thickness: 0.5),
-          pw.SizedBox(height: 3),
-          pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text('Generated by ${CompanyInfo.name}',
-                    style: pw.TextStyle(
-                        font: fontR,
-                        fontSize: 7,
-                        color: PdfColor.fromHex('9CA3AF'))),
-                pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
-                    style: pw.TextStyle(
-                        font: fontR,
-                        fontSize: 7,
-                        color: PdfColor.fromHex('9CA3AF'))),
-              ]),
-        ]),
-        build: (_) => [
-          // Overall summary
-          pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(
-                color: bgG,
-                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-                border: pw.Border.all(color: border, width: 0.5)),
-            child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
-                children: [
-                  _pdfStat(
-                      'Present', '$_totalPresent days', green, fontR, fontB),
-                  _pdfDiv(),
-                  _pdfStat('Absent', '$_totalAbsent days', red, fontR, fontB),
-                  _pdfDiv(),
-                  _pdfStat('OT Hours', '${_totalOt.toStringAsFixed(1)} hrs',
-                      purple, fontR, fontB),
-                  _pdfDiv(),
-                  _pdfStat(
-                      'Total Earnings',
-                      '₹${_amtFmt.format(_totalEarnings)}',
-                      dkGreen,
-                      fontR,
-                      fontB),
-                ]),
-          ),
-          pw.SizedBox(height: 12),
-          // Employee summary table
-          pw.Text('EMPLOYEE SUMMARY',
-              style: pw.TextStyle(
-                  font: fontB,
-                  fontSize: 9,
-                  color: dkGreen,
-                  letterSpacing: 0.4)),
-          pw.SizedBox(height: 6),
-          pw.Table(
-            border: pw.TableBorder.all(color: border, width: 0.5),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(2.5),
-              1: pw.FixedColumnWidth(50),
-              2: pw.FixedColumnWidth(50),
-              3: pw.FixedColumnWidth(55),
-              4: pw.FixedColumnWidth(75)
-            },
-            children: [
-              pw.TableRow(
-                  decoration: pw.BoxDecoration(color: dkGreen),
-                  children: [
-                    for (final h in [
-                      'Employee',
-                      'Present',
-                      'Absent',
-                      'OT Hrs',
-                      'Earnings (₹)'
-                    ])
-                      pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(
-                              horizontal: 5, vertical: 4),
-                          child: pw.Text(h,
-                              style: pw.TextStyle(
-                                  font: fontB,
-                                  fontSize: 7.5,
-                                  color: PdfColors.white))),
-                  ]),
-              ...summary.values.toList().asMap().entries.map((en) {
-                final i = en.key;
-                final s = en.value;
-                return pw.TableRow(
-                  decoration: pw.BoxDecoration(
-                      color: i.isEven ? PdfColors.white : rowAlt),
-                  children: [
-                    pCell(
-                        '${s['name']}${(s['code'] as String).isNotEmpty ? ' (${s['code']})' : ''}',
-                        fontB,
-                        dkGreen),
-                    pCell('${s['presentDays']}', fontR, green,
-                        a: pw.TextAlign.center),
-                    pCell('${s['absentDays']}', fontR, red,
-                        a: pw.TextAlign.center),
-                    pCell((s['otHours'] as double).toStringAsFixed(1), fontR,
-                        purple,
-                        a: pw.TextAlign.center),
-                    pCell(
-                        _amtFmt.format(s['earnings'] as double), fontB, dkGreen,
-                        a: pw.TextAlign.right),
-                  ],
-                );
-              }),
-              pw.TableRow(decoration: pw.BoxDecoration(color: bgG), children: [
-                pCell('TOTAL', fontB, dkGreen),
-                pCell('$_totalPresent', fontB, green, a: pw.TextAlign.center),
-                pCell('$_totalAbsent', fontB, red, a: pw.TextAlign.center),
-                pCell(_totalOt.toStringAsFixed(1), fontB, purple,
-                    a: pw.TextAlign.center),
-                pCell(_amtFmt.format(_totalEarnings), fontB, green,
-                    a: pw.TextAlign.right),
-              ]),
-            ],
-          ),
-          pw.SizedBox(height: 14),
-          // Detailed table
-          pw.Text('DETAILED ATTENDANCE',
-              style: pw.TextStyle(
-                  font: fontB,
-                  fontSize: 9,
-                  color: dkGreen,
-                  letterSpacing: 0.4)),
-          pw.SizedBox(height: 6),
-          pw.Table(
-            border: pw.TableBorder.all(color: border, width: 0.5),
-            columnWidths: const {
-              0: pw.FixedColumnWidth(58),
-              1: pw.FlexColumnWidth(2),
-              2: pw.FlexColumnWidth(1.5),
-              3: pw.FixedColumnWidth(48),
-              4: pw.FixedColumnWidth(45),
-              5: pw.FixedColumnWidth(55),
-              6: pw.FixedColumnWidth(70),
-            },
-            children: [
-              pw.TableRow(
-                  decoration: pw.BoxDecoration(color: dkGreen),
-                  children: [
-                    for (final h in [
-                      'Date',
-                      'Employee',
-                      'Branch',
-                      'Status',
-                      'OT Hrs',
-                      'Rate (₹)',
-                      'Earnings (₹)'
-                    ])
-                      pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(
-                              horizontal: 4, vertical: 4),
-                          child: pw.Text(h,
-                              style: pw.TextStyle(
-                                  font: fontB,
-                                  fontSize: 7.5,
-                                  color: PdfColors.white))),
-                  ]),
-              ...detail.asMap().entries.map((en) {
-                final i = en.key;
-                final item = en.value;
-                final present = item['isPresent'] == true;
-                final ot = (item['otHours'] ?? 0).toDouble();
-                final rate = (item['hourRate'] ?? 0).toDouble();
-                final earn = (present ? 8.0 : 0.0) * rate + ot * rate;
-                final emp = item['employee'] is Map ? item['employee'] : {};
-                return pw.TableRow(
-                  decoration: pw.BoxDecoration(
-                      color: i.isEven ? PdfColors.white : rowAlt),
-                  children: [
-                    pCell(_dateFmt.format(DateTime.parse((item['date'] as String).substring(0, 10))), fontR,
-                        grey,
-                        a: pw.TextAlign.center),
-                    pCell('${emp['name'] ?? '—'}', fontB, dkGreen),
-                    pCell(item['branch']?['name'] ?? '—', fontR, grey),
-                    pCell(present ? 'Present' : 'Absent', fontB,
-                        present ? green : red,
-                        a: pw.TextAlign.center),
-                    pCell(ot > 0 ? ot.toStringAsFixed(1) : '—', fontR, purple,
-                        a: pw.TextAlign.center),
-                    pCell(rate > 0 ? _amtFmt.format(rate) : '—', fontR, grey,
-                        a: pw.TextAlign.right),
-                    pCell(earn > 0 ? _amtFmt.format(earn) : '—', fontB, dkGreen,
-                        a: pw.TextAlign.right),
-                  ],
-                );
-              }),
-            ],
-          ),
-        ],
-      ));
-
-      if (mounted) Navigator.of(context).pop();
-      await Printing.layoutPdf(
-        onLayout: (_) async => pdf.save(),
-        name: 'AttendanceReport_${DateFormat('ddMMyyyy').format(_from)}.pdf',
-      );
-    } catch (e) {
-      if (mounted) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('PDF error: $e'),
-          backgroundColor: Colors.red.shade700,
-          behavior: SnackBarBehavior.floating,
-        ));
-      }
-    }
+  static double _earn(Map item) {
+    final present = item['isPresent'] == true;
+    final ot = ((item['otHours'] ?? 0) as num).toDouble();
+    final rate = ((item['hourRate'] ?? 0) as num).toDouble();
+    return (present ? 8.0 : 0.0) * rate + ot * rate;
   }
 
-  static pw.Widget _pdfStat(String label, String value, PdfColor color,
-          pw.Font fontR, pw.Font fontB) =>
-      pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
-        pw.Text(value,
-            style: pw.TextStyle(
-                font: fontB,
-                fontSize: 12,
-                fontWeight: pw.FontWeight.bold,
-                color: color)),
-        pw.SizedBox(height: 2),
-        pw.Text(label,
-            style: pw.TextStyle(
-                font: fontR, fontSize: 7.5, color: PdfColor.fromHex('374151'))),
-      ]);
+  String _itemDay(Map item) => _dateFmt.format(parseDay('${item['date']}'));
 
-  static pw.Widget _pdfDiv() => pw.Container(
-      width: 1,
-      height: 28,
-      color: PdfColor.fromHex('2E7D52'),
-      margin: const pw.EdgeInsets.symmetric(horizontal: 8));
+  Future<void> _run(Future<void> Function() job) async {
+    setState(() => _printing = true);
+    try {
+      await job();
+    } catch (e) {
+      if (mounted) {
+        showSnack(context, 'The PDF was not created: $e', error: true);
+      }
+    }
+    if (mounted) setState(() => _printing = false);
+  }
+
+  /// Days, overtime and wages: totals by employee, then every day.
+  Future<void> _generatePdf() => _run(() async {
+        final summary = _empSummary;
+        final detail = _sortedItems;
+        await printReportPdf(
+          buildReportPdf(
+            title: 'Attendance Report',
+            from: _from,
+            to: _to,
+            filters: ['Branch: $_branchName', _labourName],
+            figures: [
+              PdfFigure('Days present', '$_totalPresent', color: pdfGreen),
+              PdfFigure('Days absent', '$_totalAbsent', color: pdfBrick),
+              PdfFigure('Overtime', '${_totalOt.toStringAsFixed(1)} hrs'),
+              PdfFigure('Wages earned', rupees(_totalEarnings), strong: true),
+            ],
+            tables: [
+              PdfTable(
+                title: 'By employee',
+                columns: const [
+                  PdfCol('Employee', flex: 3),
+                  PdfCol('Present', width: 52, numeric: true),
+                  PdfCol('Absent', width: 52, numeric: true),
+                  PdfCol('OT hrs', width: 52, numeric: true),
+                  PdfCol('Wages (₹)', width: 90, numeric: true),
+                ],
+                rows: [
+                  for (final s in summary.values)
+                    PdfRow([
+                      _empLabel(s),
+                      '${s['presentDays']}',
+                      '${s['absentDays']}',
+                      (s['otHours'] as double).toStringAsFixed(1),
+                      amountOrDash(s['earnings'] as double),
+                    ]),
+                ],
+                total: PdfRow([
+                  'Total',
+                  '$_totalPresent',
+                  '$_totalAbsent',
+                  _totalOt.toStringAsFixed(1),
+                  amountOrDash(_totalEarnings),
+                ]),
+              ),
+              PdfTable(
+                title: 'Every day',
+                caption: plural(detail.length, 'entry', 'entries'),
+                columns: const [
+                  PdfCol('Date', width: 54),
+                  PdfCol('Employee', flex: 2),
+                  PdfCol('Branch', flex: 1.5),
+                  PdfCol('Status', width: 46),
+                  PdfCol('OT hrs', width: 40, numeric: true),
+                  PdfCol('Rate (₹)', width: 58, numeric: true),
+                  PdfCol('Wages (₹)', width: 70, numeric: true),
+                ],
+                rows: [
+                  for (final item in detail)
+                    PdfRow([
+                      _itemDay(item),
+                      '${(item['employee'] is Map ? item['employee']['name'] : null) ?? ''}',
+                      '${item['branch']?['name'] ?? ''}',
+                      item['isPresent'] == true ? 'Present' : 'Absent',
+                      ((item['otHours'] ?? 0) as num) > 0
+                          ? ((item['otHours'] as num).toDouble())
+                              .toStringAsFixed(1)
+                          : '–',
+                      amountOrDash(((item['hourRate'] ?? 0) as num).toDouble()),
+                      amountOrDash(_earn(item)),
+                    ], colors: {
+                      3: item['isPresent'] == true ? pdfGreen : pdfBrick,
+                    }),
+                ],
+              ),
+            ],
+            note: 'Wages are 8 hours a day present plus overtime hours, '
+                'at each day\'s hourly rate.',
+          ),
+          name: 'Attendance_Report_${fileDay(_from)}_${fileDay(_to)}',
+        );
+      });
+
+  static String _empLabel(Map s) {
+    final code = '${s['code'] ?? ''}';
+    return code.isEmpty ? '${s['name']}' : '${s['name']} ($code)';
+  }
 
   // ── Ledger PDF (Earnings vs Payments) ────────────────────────────────────
 
@@ -564,7 +348,7 @@ class _AttReportViewState extends State<_AttReportView> {
   /// Dates are parsed and converted to local time to avoid UTC offset mismatches.
   List get _periodPayments {
     final fromDate = DateTime(_from.year, _from.month, _from.day);
-    final toDate   = DateTime(_to.year, _to.month, _to.day, 23, 59, 59);
+    final toDate = DateTime(_to.year, _to.month, _to.day, 23, 59, 59);
     return _payments.where((p) {
       final periodStr = (p['periodFrom'] as String?) ?? (p['date'] as String?);
       if (periodStr == null || periodStr.isEmpty) return true;
@@ -582,10 +366,9 @@ class _AttReportViewState extends State<_AttReportView> {
   Map<String, double> get _empPayments {
     final map = <String, double>{};
     for (final p in _periodPayments) {
-      final empId = (p['employee'] is Map
-              ? p['employee']['_id']
-              : p['employee'])
-          ?.toString();
+      final empId =
+          (p['employee'] is Map ? p['employee']['_id'] : p['employee'])
+              ?.toString();
       if (empId == null || empId.isEmpty) continue;
       map[empId] = (map[empId] ?? 0) + (p['amount'] ?? 0).toDouble();
     }
@@ -615,637 +398,416 @@ class _AttReportViewState extends State<_AttReportView> {
     return map;
   }
 
-  Future<void> _generateLedgerPdf() async {
-    // Build per-employee ledger rows from summary + payments
-    final ledger = _empSummaryLedger; // from /attendance/summary
-    final attSummary = _empSummary;   // from attendance records (for present/absent)
-    final payments = _empPayments;    // per-employee payments (where employee link exists)
-    final totalPaidOut = _totalPeriodPaid; // overall paid from payment table (all labour outgoing)
-    final sortedAtt  = _sortedItems;
-    final periodPays = _periodPayments;
+  /// Wages owed against wages paid: one line per employee, then each
+  /// employee's days and payments with a running balance.
+  Future<void> _generateLedgerPdf() => _run(() async {
+        final ledger = _empSummaryLedger; // from /attendance/summary
+        final attSummary = _empSummary; // from attendance records
+        final payments = _empPayments; // payments linked to an employee
+        final totalPaidOut = _totalPeriodPaid; // every labour payment
+        final sortedAtt = _sortedItems;
+        final periodPays = _periodPayments;
 
-    // Unified employee list — summary endpoint first, then attendance fallback
-    final rows = <Map<String, dynamic>>[];
-    final seen = <String>{};
-    for (final e in ledger.entries) {
-      seen.add(e.key);
-      final att = attSummary[e.key];
-      rows.add({
-        'id': e.key,
-        'name': e.value['name'],
-        'code': e.value['code'],
-        'prevOutstanding': e.value['previousOutstanding'] as double,
-        'earnings': e.value['earnings'] as double,
-        'presentDays': att?['presentDays'] ?? 0,
-        'absentDays': att?['absentDays'] ?? 0,
-      });
-    }
-    // Employees only in attendance (no summary entry)
-    for (final e in attSummary.entries) {
-      if (seen.contains(e.key)) continue;
-      rows.add({
-        'id': e.key,
-        'name': e.value['name'],
-        'code': e.value['code'],
-        'prevOutstanding': 0.0,
-        'earnings': e.value['earnings'] as double,
-        'presentDays': e.value['presentDays'],
-        'absentDays': e.value['absentDays'],
-      });
-    }
-    rows.sort((a, b) => (a['name'] as String).compareTo(b['name'] as String));
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14))),
-        contentPadding: EdgeInsets.fromLTRB(24, 24, 24, 20),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(_atGreen)),
-          SizedBox(height: 18),
-          Text('Generating Ledger PDF…',
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: _atPrimary)),
-        ]),
-      ),
-    );
-
-    try {
-      final fontR = await PdfGoogleFonts.notoSansRegular();
-      final fontB = await PdfGoogleFonts.notoSansBold();
-      pw.ImageProvider? logo;
-      try {
-        final d = await rootBundle.load(CompanyInfo.logoAsset);
-        logo = pw.MemoryImage(d.buffer.asUint8List());
-      } catch (_) {}
-
-      final dkGreen = PdfColor.fromHex('1B3A27');
-      final green = PdfColor.fromHex('16A34A');
-      final red = PdfColor.fromHex('DC2626');
-      final blue = PdfColor.fromHex('2563EB');
-      final amber = PdfColor.fromHex('D97706');
-      final grey = PdfColor.fromHex('6B7280');
-      final border = PdfColor.fromHex('E5E7EB');
-      final rowAlt = PdfColor.fromHex('FAFAFA');
-      final bgG = PdfColor.fromHex('F0F9F4');
-
-      final brName = _branchId == null
-          ? 'All Branches'
-          : (_branches.firstWhere((b) => b['_id'] == _branchId,
-                  orElse: () => {})['name'] ??
-              '—');
-
-      pw.Widget cell(String t, pw.Font f, PdfColor c,
-              {pw.TextAlign a = pw.TextAlign.left}) =>
-          pw.Padding(
-              padding:
-                  const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-              child: pw.Text(t,
-                  textAlign: a,
-                  style: pw.TextStyle(font: f, fontSize: 8, color: c)));
-
-      // Pre-compute totals — Paid Out comes from the payment table overall total,
-      // not per-employee sums, because labour payments are saved as one combined record.
-      double sumPrevOut = 0, sumEarnings = 0, sumTotalDue = 0;
-      for (final r in rows) {
-        final prev = r['prevOutstanding'] as double;
-        final earn = r['earnings'] as double;
-        sumPrevOut += prev;
-        sumEarnings += earn;
-        sumTotalDue += prev + earn;
-      }
-      final sumPaid    = totalPaidOut;
-      final sumBalance = sumTotalDue - totalPaidOut;
-
-      // ── Build CR / DR transaction widgets ────────────────────────────────
-      final crdrFrom = DateFormat('yyyy-MM-dd').format(_from);
-
-      // Index attendance by employee
-      final Map<String, List<Map<String, dynamic>>> empAttIdx = {};
-      for (final item in sortedAtt) {
-        final emp = item['employee'] is Map ? item['employee'] as Map : {};
-        final eid = emp['_id']?.toString() ?? '';
-        if (eid.isEmpty) continue;
-        empAttIdx.putIfAbsent(eid, () => []).add(Map<String, dynamic>.from(item));
-      }
-
-      // Index payments by employee
-      final Map<String, List<Map<String, dynamic>>> empPayIdx = {};
-      for (final p in periodPays) {
-        final eid = (p['employee'] is Map
-                ? (p['employee'] as Map)['_id']
-                : p['employee'])
-            ?.toString();
-        if (eid == null) continue;
-        empPayIdx.putIfAbsent(eid, () => []).add(Map<String, dynamic>.from(p as Map));
-      }
-
-      final crdrWidgets = <pw.Widget>[];
-      for (final r in rows) {
-        final empId    = r['id'] as String;
-        final code     = r['code'] as String;
-        final empLabel = '${r['name']}${code.isNotEmpty ? ' ($code)' : ''}';
-        final prevOut  = r['prevOutstanding'] as double;
-
-        final attList = List<Map<String, dynamic>>.from(empAttIdx[empId] ?? [])
-          ..sort((a, b) => (a['date'] ?? '').toString().compareTo((b['date'] ?? '').toString()));
-        final payList = List<Map<String, dynamic>>.from(empPayIdx[empId] ?? [])
-          ..sort((a, b) => (a['date'] ?? '').toString().compareTo((b['date'] ?? '').toString()));
-
-        if (attList.isEmpty && payList.isEmpty && prevOut == 0) continue;
-
-        // Build unified transaction list
-        final txList = <Map<String, dynamic>>[];
-        for (final att in attList) {
-          final present = att['isPresent'] == true;
-          final ot   = (att['otHours'] ?? 0).toDouble();
-          final rate = (att['hourRate'] ?? 0).toDouble();
-          final earn = (present ? 8.0 : 0.0) * rate + ot * rate;
-          txList.add({
-            'date': (att['date'] as String).substring(0, 10),
-            'desc': present
-                ? (ot > 0 ? 'Present + OT ${ot.toStringAsFixed(1)}h' : 'Present (8h)')
-                : 'Absent',
-            'dr': earn,
-            'cr': 0.0,
+        // Employees from the summary first, then any only in attendance
+        final rows = <Map<String, dynamic>>[];
+        final seen = <String>{};
+        for (final e in ledger.entries) {
+          seen.add(e.key);
+          final att = attSummary[e.key];
+          rows.add({
+            'id': e.key,
+            'name': e.value['name'],
+            'code': e.value['code'],
+            'prevOutstanding': e.value['previousOutstanding'] as double,
+            'earnings': e.value['earnings'] as double,
+            'presentDays': att?['presentDays'] ?? 0,
+            'absentDays': att?['absentDays'] ?? 0,
           });
         }
-        for (final pay in payList) {
-          final pd   = (pay['date'] as String?)?.substring(0, 10) ?? crdrFrom;
-          final mode = (pay['paymentMode'] ?? 'Cash').toString();
-          txList.add({
-            'date': pd,
-            'desc': 'Payment (${mode[0].toUpperCase()}${mode.substring(1).toLowerCase()})',
-            'dr':   0.0,
-            'cr':   (pay['amount'] ?? 0).toDouble(),
+        for (final e in attSummary.entries) {
+          if (seen.contains(e.key)) continue;
+          rows.add({
+            'id': e.key,
+            'name': e.value['name'],
+            'code': e.value['code'],
+            'prevOutstanding': 0.0,
+            'earnings': e.value['earnings'] as double,
+            'presentDays': e.value['presentDays'],
+            'absentDays': e.value['absentDays'],
           });
         }
-        txList.sort((a, b) => (a['date'] as String).compareTo(b['date'] as String));
+        rows.sort(
+            (a, b) => (a['name'] as String).compareTo(b['name'] as String));
 
-        double runBal  = prevOut;
-        double totalDr = prevOut;
-        double totalCr = 0.0;
-        final txRows = <pw.TableRow>[];
+        // Paid out is the total of all labour payments, because wages are
+        // often saved as one combined payment with no employee on it
+        double sumPrev = 0, sumEarn = 0;
+        for (final r in rows) {
+          sumPrev += r['prevOutstanding'] as double;
+          sumEarn += r['earnings'] as double;
+        }
+        final sumDue = sumPrev + sumEarn;
+        final sumBalance = sumDue - totalPaidOut;
 
-        // Table header
-        txRows.add(pw.TableRow(
-          decoration: pw.BoxDecoration(color: PdfColor.fromHex('374151')),
-          children: [
-            for (final h in ['Date', 'Particulars', 'DR (₹)', 'CR (₹)', 'Balance (₹)'])
-              pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-                child: pw.Text(h,
-                    textAlign: h == 'Date' || h == 'Particulars'
-                        ? pw.TextAlign.left
-                        : pw.TextAlign.right,
-                    style: pw.TextStyle(
-                        font: fontB, fontSize: 7.5, color: PdfColors.white)),
-              ),
-          ],
-        ));
+        final attByEmp = <String, List<Map>>{};
+        for (final item in sortedAtt) {
+          final id =
+              '${(item['employee'] is Map ? item['employee']['_id'] : null) ?? ''}';
+          if (id.isNotEmpty) attByEmp.putIfAbsent(id, () => []).add(item);
+        }
+        final payByEmp = <String, List<Map>>{};
+        for (final p in periodPays) {
+          final id =
+              (p['employee'] is Map ? p['employee']['_id'] : p['employee'])
+                  ?.toString();
+          if (id != null) payByEmp.putIfAbsent(id, () => []).add(p as Map);
+        }
 
-        // Opening balance row
-        if (prevOut > 0) {
-          txRows.add(pw.TableRow(
-            decoration: pw.BoxDecoration(color: PdfColor.fromHex('FFFBEB')),
-            children: [
-              cell('—', fontR, amber, a: pw.TextAlign.center),
-              cell('Opening Balance b/f', fontR, amber),
-              cell(_amtFmt.format(prevOut), fontR, amber, a: pw.TextAlign.right),
-              cell('—', fontR, grey, a: pw.TextAlign.right),
-              cell(_amtFmt.format(runBal), fontB, amber, a: pw.TextAlign.right),
+        final books = <PdfTable>[];
+        for (final r in rows) {
+          final id = r['id'] as String;
+          final prev = r['prevOutstanding'] as double;
+          final atts = attByEmp[id] ?? const [];
+          final pays = payByEmp[id] ?? const [];
+          if (atts.isEmpty && pays.isEmpty && prev == 0) continue;
+
+          final tx = <(String, String, double, double)>[];
+          for (final a in atts) {
+            final present = a['isPresent'] == true;
+            final ot = ((a['otHours'] ?? 0) as num).toDouble();
+            tx.add((
+              '${a['date']}'.substring(0, 10),
+              present
+                  ? (ot > 0
+                      ? 'Present, OT ${ot.toStringAsFixed(1)} hrs'
+                      : 'Present, 8 hrs')
+                  : 'Absent',
+              _earn(a),
+              0,
+            ));
+          }
+          for (final p in pays) {
+            final mode = '${p['paymentMode'] ?? 'cash'}';
+            tx.add((
+              ('${p['date'] ?? ''}'.length >= 10
+                  ? '${p['date']}'.substring(0, 10)
+                  : fileDay(_from)),
+              'Paid, ${mode[0].toUpperCase()}${mode.substring(1).toLowerCase()}',
+              0,
+              ((p['amount'] ?? 0) as num).toDouble(),
+            ));
+          }
+          tx.sort((a, b) => a.$1.compareTo(b.$1));
+
+          var bal = prev;
+          var dr = prev, cr = 0.0;
+          final lines = <PdfRow>[
+            if (prev > 0)
+              PdfRow([
+                '',
+                'Brought forward',
+                amountOrDash(prev),
+                '',
+                amountOrDash(prev)
+              ], shaded: true),
+          ];
+          for (final t in tx) {
+            bal += t.$3 - t.$4;
+            dr += t.$3;
+            cr += t.$4;
+            lines.add(PdfRow([
+              _dateFmt.format(DateTime.parse(t.$1)),
+              t.$2,
+              amountOrDash(t.$3),
+              amountOrDash(t.$4),
+              amountOrDash(bal),
+            ], colors: {
+              3: pdfGreen,
+            }));
+          }
+          books.add(PdfTable(
+            title: _empLabel(r),
+            caption: bal > 0
+                ? 'Still to pay ${rupees(bal)}'
+                : bal < 0
+                    ? 'Paid ahead ${rupees(-bal)}'
+                    : 'Settled',
+            columns: const [
+              PdfCol('Date', width: 56),
+              PdfCol('Particulars', flex: 3),
+              PdfCol('Earned (₹)', width: 76, numeric: true),
+              PdfCol('Paid (₹)', width: 76, numeric: true),
+              PdfCol('Balance (₹)', width: 80, numeric: true),
             ],
+            rows: lines,
+            total: PdfRow([
+              '',
+              'Closing balance',
+              amountOrDash(dr),
+              amountOrDash(cr),
+              amountOrDash(bal)
+            ], colors: {
+              4: bal > 0 ? pdfBrick : pdfGreen
+            }),
           ));
         }
 
-        // Transaction rows
-        for (int ti = 0; ti < txList.length; ti++) {
-          final tx   = txList[ti];
-          final dr   = tx['dr'] as double;
-          final cr   = tx['cr'] as double;
-          runBal    = runBal + dr - cr;
-          totalDr  += dr;
-          totalCr  += cr;
-          final isDr = dr > 0;
-          txRows.add(pw.TableRow(
-            decoration: pw.BoxDecoration(
-              color: ti.isEven
-                  ? (isDr
-                      ? PdfColor.fromHex('F9FAFB')
-                      : PdfColor.fromHex('EFF6FF'))
-                  : PdfColors.white,
-            ),
-            children: [
-              cell(
-                  (dr > 0 || cr > 0)
-                      ? _dateFmt.format(DateTime.parse(tx['date'] as String))
-                      : '—',
-                  fontR, grey, a: pw.TextAlign.center),
-              cell(tx['desc'] as String, fontR, isDr ? dkGreen : blue),
-              cell(dr > 0 ? _amtFmt.format(dr) : '—', fontR,
-                  isDr ? green : grey, a: pw.TextAlign.right),
-              cell(cr > 0 ? _amtFmt.format(cr) : '—', fontR,
-                  !isDr ? red : grey, a: pw.TextAlign.right),
-              cell(_amtFmt.format(runBal), fontB,
-                  runBal > 0 ? dkGreen : PdfColor.fromHex('059669'),
-                  a: pw.TextAlign.right),
+        await printReportPdf(
+          buildReportPdf(
+            title: 'Wages Ledger',
+            from: _from,
+            to: _to,
+            filters: ['Branch: $_branchName'],
+            figures: [
+              PdfFigure('Brought forward', rupees(sumPrev), color: pdfAmber),
+              PdfFigure('Earned', rupees(sumEarn)),
+              PdfFigure('Total due', rupees(sumDue)),
+              PdfFigure('Paid out', rupees(totalPaidOut), color: pdfGreen),
+              PdfFigure(sumBalance > 0 ? 'Still to pay' : 'Paid ahead',
+                  rupees(sumBalance.abs()),
+                  color: sumBalance > 0 ? pdfBrick : pdfGreen, strong: true),
             ],
-          ));
-        }
-
-        // Closing balance row
-        txRows.add(pw.TableRow(
-          decoration: pw.BoxDecoration(color: bgG),
-          children: [
-            cell('', fontB, grey),
-            cell('Closing Balance', fontB, dkGreen),
-            cell(_amtFmt.format(totalDr), fontB, green, a: pw.TextAlign.right),
-            cell(_amtFmt.format(totalCr), fontB, red, a: pw.TextAlign.right),
-            cell(_amtFmt.format(runBal), fontB,
-                runBal > 0 ? red : green, a: pw.TextAlign.right),
-          ],
-        ));
-
-        crdrWidgets.add(pw.Container(
-          margin: const pw.EdgeInsets.only(bottom: 12),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Container(
-                color: PdfColor.fromHex('1F2937'),
-                padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                child: pw.Text(empLabel,
-                    style: pw.TextStyle(
-                        font: fontB, fontSize: 8.5, color: PdfColors.white)),
+            tables: [
+              PdfTable(
+                title: 'Balance by employee',
+                columns: const [
+                  PdfCol('Employee', flex: 2.4),
+                  PdfCol('Present / absent', width: 70),
+                  PdfCol('Brought fwd (₹)', width: 72, numeric: true),
+                  PdfCol('Earned (₹)', width: 72, numeric: true),
+                  PdfCol('Paid (₹)', width: 68, numeric: true),
+                  PdfCol('Balance (₹)', width: 72, numeric: true),
+                ],
+                rows: [
+                  for (final r in rows)
+                    () {
+                      final prev = r['prevOutstanding'] as double;
+                      final earn = r['earnings'] as double;
+                      final paid = payments[r['id']] ?? 0.0;
+                      final b = prev + earn - paid;
+                      return PdfRow([
+                        _empLabel(r),
+                        '${r['presentDays']} / ${r['absentDays']}',
+                        amountOrDash(prev),
+                        amountOrDash(earn),
+                        amountOrDash(paid),
+                        amountOrDash(b.abs()),
+                      ], colors: {
+                        4: pdfGreen,
+                        5: b > 0 ? pdfBrick : pdfGreen,
+                      });
+                    }(),
+                ],
+                total: PdfRow([
+                  'Total',
+                  '',
+                  amountOrDash(sumPrev),
+                  amountOrDash(sumEarn),
+                  amountOrDash(totalPaidOut),
+                  amountOrDash(sumBalance.abs()),
+                ], colors: {
+                  5: sumBalance > 0 ? pdfBrick : pdfGreen,
+                }),
               ),
-              pw.Table(
-                border: pw.TableBorder.all(color: border, width: 0.5),
-                columnWidths: const {
-                  0: pw.FixedColumnWidth(55),
-                  1: pw.FlexColumnWidth(2.5),
-                  2: pw.FixedColumnWidth(72),
-                  3: pw.FixedColumnWidth(72),
-                  4: pw.FixedColumnWidth(72),
-                },
-                children: txRows,
-              ),
+              ...books,
             ],
+            note: 'Paid out counts every labour payment for these dates, '
+                'including combined payments with no employee named, so '
+                'it can be more than the employee lines add up to.',
           ),
-        ));
-      }
-      // ── End CR / DR ───────────────────────────────────────────────────────
+          name: 'Wages_Ledger_${fileDay(_from)}_${fileDay(_to)}',
+        );
+      });
 
-      final pdf = pw.Document();
-      pdf.addPage(pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 40),
-        theme: pw.ThemeData.withFont(base: fontR, bold: fontB),
-        maxPages: 500,
-        header: (_) => pw.Column(children: [
-          pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center,
-                    children: [
-                      if (logo != null) ...[
-                        pw.Image(logo, width: 36, height: 36),
-                        pw.SizedBox(width: 8)
-                      ],
-                      pw.Column(
-                          crossAxisAlignment: pw.CrossAxisAlignment.start,
-                          children: [
-                            pw.Text(CompanyInfo.name,
-                                style: pw.TextStyle(
-                                    font: fontB, fontSize: 13, color: dkGreen)),
-                            pw.Text(CompanyInfo.address,
-                                style: pw.TextStyle(
-                                    font: fontR, fontSize: 7, color: grey)),
-                          ]),
-                    ]),
-                pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text('EMPLOYEE LEDGER STATEMENT',
-                          style: pw.TextStyle(
-                              font: fontB, fontSize: 10, color: dkGreen)),
-                      pw.Text(
-                          '${_dateFmt.format(_from)}  –  ${_dateFmt.format(_to)}',
-                          style: pw.TextStyle(
-                              font: fontR, fontSize: 8, color: grey)),
-                      pw.Text('Branch: $brName',
-                          style: pw.TextStyle(
-                              font: fontR, fontSize: 8, color: grey)),
-                    ]),
-              ]),
-          pw.SizedBox(height: 8),
-          pw.Divider(color: border, thickness: 1),
-        ]),
-        footer: (ctx) => pw.Column(children: [
-          pw.Divider(color: border, thickness: 0.5),
-          pw.SizedBox(height: 3),
-          pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text('Generated by ${CompanyInfo.name}',
-                    style: pw.TextStyle(
-                        font: fontR, fontSize: 7,
-                        color: PdfColor.fromHex('9CA3AF'))),
-                pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
-                    style: pw.TextStyle(
-                        font: fontR, fontSize: 7,
-                        color: PdfColor.fromHex('9CA3AF'))),
-              ]),
-        ]),
-        build: (_) => [
-          // Summary boxes
-          pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(
-                color: bgG,
-                borderRadius:
-                    const pw.BorderRadius.all(pw.Radius.circular(6)),
-                border: pw.Border.all(color: border, width: 0.5)),
-            child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
-                children: [
-                  _pdfStat('Prev Outstanding',
-                      '₹${_amtFmt.format(sumPrevOut)}', amber, fontR, fontB),
-                  _pdfDiv(),
-                  _pdfStat('This Period Earnings',
-                      '₹${_amtFmt.format(sumEarnings)}', green, fontR, fontB),
-                  _pdfDiv(),
-                  _pdfStat('Total Due',
-                      '₹${_amtFmt.format(sumTotalDue)}', dkGreen, fontR, fontB),
-                  _pdfDiv(),
-                  _pdfStat('Paid Out',
-                      '₹${_amtFmt.format(sumPaid)}', blue, fontR, fontB),
-                  _pdfDiv(),
-                  _pdfStat('Balance',
-                      '₹${_amtFmt.format(sumBalance.abs())}',
-                      sumBalance > 0 ? red : green, fontR, fontB),
-                ]),
-          ),
-          pw.SizedBox(height: 14),
-          pw.Text('EMPLOYEE BALANCE LEDGER',
-              style: pw.TextStyle(
-                  font: fontB, fontSize: 9, color: dkGreen,
-                  letterSpacing: 0.4)),
-          pw.SizedBox(height: 6),
-          pw.Table(
-            border: pw.TableBorder.all(color: border, width: 0.5),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(2.2),
-              1: pw.FixedColumnWidth(55),
-              2: pw.FixedColumnWidth(65),
-              3: pw.FixedColumnWidth(65),
-              4: pw.FixedColumnWidth(65),
-              5: pw.FixedColumnWidth(65),
-            },
-            children: [
-              pw.TableRow(
-                  decoration: pw.BoxDecoration(color: dkGreen),
-                  children: [
-                    for (final h in [
-                      'Employee',
-                      'Days',
-                      'Prev Bal (₹)',
-                      'Earnings (₹)',
-                      'Paid (₹)',
-                      'Balance (₹)',
-                    ])
-                      pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(
-                              horizontal: 5, vertical: 4),
-                          child: pw.Text(h,
-                              style: pw.TextStyle(
-                                  font: fontB,
-                                  fontSize: 7.5,
-                                  color: PdfColors.white))),
-                  ]),
-              ...rows.asMap().entries.map((en) {
-                final i = en.key;
-                final r = en.value;
-                final empId = r['id'] as String;
-                final prev = r['prevOutstanding'] as double;
-                final earn = r['earnings'] as double;
-                final paid = payments[empId] ?? 0.0;
-                final balance = (prev + earn) - paid;
-                final code = r['code'] as String;
-                return pw.TableRow(
-                  decoration: pw.BoxDecoration(
-                      color: i.isEven ? PdfColors.white : rowAlt),
-                  children: [
-                    cell('${r['name']}${code.isNotEmpty ? ' ($code)' : ''}',
-                        fontB, dkGreen),
-                    cell('${r['presentDays']}d / ${r['absentDays']}a',
-                        fontR, grey, a: pw.TextAlign.center),
-                    cell(_amtFmt.format(prev), fontR, amber,
-                        a: pw.TextAlign.right),
-                    cell(_amtFmt.format(earn), fontR, green,
-                        a: pw.TextAlign.right),
-                    cell(_amtFmt.format(paid), fontR, blue,
-                        a: pw.TextAlign.right),
-                    cell(_amtFmt.format(balance.abs()), fontB,
-                        balance > 0 ? red : green,
-                        a: pw.TextAlign.right),
-                  ],
-                );
-              }),
-              pw.TableRow(
-                  decoration: pw.BoxDecoration(color: bgG),
-                  children: [
-                    cell('TOTAL', fontB, dkGreen),
-                    cell('', fontB, grey),
-                    cell(_amtFmt.format(sumPrevOut), fontB, amber,
-                        a: pw.TextAlign.right),
-                    cell(_amtFmt.format(sumEarnings), fontB, green,
-                        a: pw.TextAlign.right),
-                    cell(_amtFmt.format(sumPaid), fontB, blue,
-                        a: pw.TextAlign.right),
-                    cell(_amtFmt.format(sumBalance.abs()), fontB,
-                        sumBalance > 0 ? red : green,
-                        a: pw.TextAlign.right),
-                  ]),
-            ],
-          ),
-          if (crdrWidgets.isNotEmpty) ...[
-            pw.SizedBox(height: 16),
-            pw.Text('LEDGER TRANSACTIONS (CR / DR)',
-                style: pw.TextStyle(
-                    font: fontB,
-                    fontSize: 9,
-                    color: dkGreen,
-                    letterSpacing: 0.4)),
-            pw.SizedBox(height: 6),
-            ...crdrWidgets,
-          ],
-        ],
-      ));
-
-      if (mounted) Navigator.of(context).pop();
-      await Printing.layoutPdf(
-        onLayout: (_) async => pdf.save(),
-        name: 'LedgerReport_${DateFormat('ddMMyyyy').format(_from)}.pdf',
-      );
-    } catch (e) {
-      if (mounted) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('PDF error: $e'),
-          backgroundColor: Colors.red.shade700,
-          behavior: SnackBarBehavior.floating,
-        ));
-      }
-    }
-  }
-
-  // ── Build ─────────────────────────────────────────────────────────────────
+  // ── Screen ────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     final summary = _empSummary;
-    return LayoutBuilder(builder: (_, c) {
-      final mobile = c.maxWidth < 700;
-      final creditCard = !_loading && _userMode && _ledger != null
-          ? _userCreditCard(_ledger!)
-          : null;
+    final admin = _isAdmin;
+    final detail = _sortedItems;
+    final credit = !_loading && _userMode && _ledger != null
+        ? _userCreditCard(_ledger!)
+        : null;
 
-      // Phones: the whole report scrolls as one page, so the records are not
-      // squeezed under the filters and credit card
-      if (mobile) {
-        return ListView(padding: EdgeInsets.zero, children: [
-          _filters(),
-          _summaryBar(mobile: true),
-          const Divider(height: 1, color: _atBorder),
-          if (creditCard != null) creditCard,
-          if (_loading)
-            const Padding(
-                padding: EdgeInsets.all(40),
-                child: Center(
-                    child: CircularProgressIndicator(color: _atGreen)))
-          else if (summary.isEmpty)
-            Padding(
-                padding: const EdgeInsets.all(40),
-                child: Center(
-                    child: Text('No attendance records',
-                        style: TextStyle(
-                            color: Colors.grey.shade400, fontSize: 14))))
-          else ...[
-            _summaryPanel(summary, shrinkWrap: true),
-            const Divider(height: 1, color: _atBorder),
-            ..._sortedItems.map(_mobileCard),
-            const SizedBox(height: 12),
-          ],
-        ]);
-      }
-
-      return Column(children: [
-        _filters(),
-        _summaryBar(mobile: false),
-        const Divider(height: 1, color: _atBorder),
-        if (creditCard != null) creditCard,
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator(color: _atGreen))
-              : summary.isEmpty
-                  ? Center(
-                      child: Text('No attendance records',
-                          style: TextStyle(
-                              color: Colors.grey.shade400, fontSize: 14)))
-                  : _wideView(summary),
-        ),
-      ]);
-    });
-  }
-
-  Widget _summaryBar({required bool mobile}) {
-    final stats = <Widget>[
-      _statChip('Present', '$_totalPresent days', _atGreen),
-      _statChip('Absent', '$_totalAbsent days', const Color(0xFFDC2626)),
-      _statChip('OT', '${_totalOt.toStringAsFixed(1)} hrs', _atPurple),
-      if (_isAdmin)
-        _statChip('Earnings', '₹${_amtFmt.format(_totalEarnings)}', _atPrimary,
-            bold: true),
-      if (!_userMode)
-        _statChip('Paid Out', '₹${_amtFmt.format(_totalPeriodPaid)}',
-            const Color(0xFF2563EB),
-            bold: true),
-    ];
-    final actions = _summaryActions();
-    return Container(
-      color: Colors.white,
-      padding: EdgeInsets.symmetric(horizontal: mobile ? 16 : 20, vertical: 10),
-      child: mobile
-          // Stats and buttons wrap onto extra lines on narrow screens
-          ? Wrap(
-              spacing: 14,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [...stats, ...actions])
-          : Row(children: [
-              for (var i = 0; i < stats.length; i++) ...[
-                if (i > 0) const SizedBox(width: 14),
-                stats[i],
+    return Column(children: [
+      ReportFilterBar(
+        from: _from,
+        to: _to,
+        // Users see the current week only
+        onPeriod: admin
+            ? (a, b) {
+                _from = a;
+                _to = b;
+                _load();
+              }
+            : null,
+        presets: const [
+          ReportPreset.week,
+          ReportPreset.month,
+          ReportPreset.lastMonth,
+        ],
+        branches: _branches,
+        branchId: _branchId,
+        onBranch: (v) {
+          _branchId = v;
+          _load();
+        },
+        extra: [
+          if (admin)
+            ReportDropdown<String?>(
+              icon: Icons.person_outline_rounded,
+              maxWidth: 280,
+              value: _users.any((u) => u['_id'] == _userFilter)
+                  ? _userFilter
+                  : null,
+              items: [
+                const DropdownMenuItem(
+                    value: null, child: Text('All employees')),
+                for (final u in _users)
+                  DropdownMenuItem(
+                      value: u['_id'] as String,
+                      child: Text('${u['name'] ?? ''} (${u['userId'] ?? ''})')),
               ],
-              const Spacer(),
-              ...actions,
-            ]),
-    );
-  }
-
-  List<Widget> _summaryActions() {
-    return [
-          IconButton(
-            onPressed: _loading ? null : _load,
-            icon: _loading
-                ? const SizedBox(
-                    width: 16, height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: _atGreen))
-                : const Icon(Icons.refresh_rounded, size: 20, color: _atGreen),
-            tooltip: 'Refresh',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-          ),
-          if (!_userMode) ...[
-          const SizedBox(width: 4),
-          ElevatedButton.icon(
-            onPressed: _loading ? null : _generateLedgerPdf,
-            icon: const Icon(Icons.account_balance_wallet_outlined, size: 15),
-            label: const Text('Ledger',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+              onChanged: (v) {
+                setState(() {
+                  _userFilter = v;
+                  _ledger = null;
+                });
+                _load();
+              },
             ),
+          ReportDropdown<String?>(
+            icon: Icons.engineering_outlined,
+            value: _labourType,
+            items: const [
+              DropdownMenuItem(value: null, child: Text('All labour')),
+              DropdownMenuItem(value: 'ot', child: Text('OT labour')),
+              DropdownMenuItem(value: 'normal', child: Text('Normal labour')),
+            ],
+            onChanged: (v) => setState(() => _labourType = v),
           ),
-          ],
-          // The PDF lists rates and earnings, so it is admin-only
-          if (_isAdmin) ...[
-          const SizedBox(width: 8),
-          ElevatedButton.icon(
-            onPressed: _loading ? null : _generatePdf,
-            icon: const Icon(Icons.picture_as_pdf_outlined, size: 15),
-            label: const Text('PDF',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _atPrimary,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-            ),
-          ),
-          ],
-    ];
+        ],
+        actions: [
+          if (!_userMode)
+            ReportPrintButton(
+                onPressed: _loading ? null : _generateLedgerPdf,
+                busy: _printing,
+                label: 'Wages ledger',
+                primary: false),
+          // The PDF lists rates and wages, so only admins print it
+          if (admin)
+            ReportPrintButton(
+                onPressed: _loading ? null : _generatePdf,
+                busy: _printing,
+                label: 'Attendance PDF'),
+        ],
+      ),
+      Expanded(
+        child: _loading
+            ? const AppLoader()
+            : ReportBody(
+                top: [
+                  FigureStrip([
+                    ReportFigure('Days present', '$_totalPresent',
+                        color: AppColors.green),
+                    ReportFigure('Days absent', '$_totalAbsent',
+                        color: _totalAbsent > 0 ? AppColors.brick : null),
+                    ReportFigure(
+                        'Overtime', '${_totalOt.toStringAsFixed(1)} hrs'),
+                    if (admin)
+                      ReportFigure('Wages earned', rupees(_totalEarnings),
+                          strong: _userMode),
+                    if (!_userMode)
+                      ReportFigure('Paid out', rupees(_totalPeriodPaid),
+                          color: _paidColor,
+                          note: 'All labour payments',
+                          strong: true),
+                  ]),
+                  if (credit != null) credit,
+                ],
+                tables: [
+                  ReportTable(
+                    title: 'By employee',
+                    caption: plural(summary.length, 'employee'),
+                    labelKey: !admin,
+                    keyCol: admin ? 4 : 1,
+                    empty: 'No attendance in these dates.',
+                    columns: [
+                      const RCol('Employee', flex: 3),
+                      const RCol('Present', width: 90, numeric: true),
+                      const RCol('Absent', width: 90, numeric: true),
+                      const RCol('OT hrs', width: 90, numeric: true),
+                      if (admin) const RCol('Wages', width: 140, numeric: true),
+                    ],
+                    rows: [
+                      for (final s in summary.values)
+                        RRow([
+                          _empLabel(s),
+                          '${s['presentDays']}',
+                          '${s['absentDays']}',
+                          (s['otHours'] as double).toStringAsFixed(1),
+                          if (admin) rupees(s['earnings'] as double),
+                        ], colors: {
+                          if ((s['absentDays'] as int) > 0) 2: AppColors.brick,
+                        }),
+                    ],
+                    total: summary.isEmpty
+                        ? null
+                        : RRow([
+                            'Total',
+                            '$_totalPresent',
+                            '$_totalAbsent',
+                            _totalOt.toStringAsFixed(1),
+                            if (admin) rupees(_totalEarnings),
+                          ], tone: RTone.total),
+                  ),
+                  if (detail.isNotEmpty)
+                    ReportTable(
+                      title: 'Every day',
+                      caption:
+                          '${plural(detail.length, 'entry', 'entries')}, oldest first',
+                      titleCol: 1,
+                      keyCol: admin ? 6 : 3,
+                      columns: [
+                        const RCol('Date', width: 92),
+                        const RCol('Employee', flex: 3),
+                        const RCol('Branch', flex: 2),
+                        const RCol('Status', width: 84),
+                        const RCol('OT hrs', width: 76, numeric: true),
+                        if (admin) ...const [
+                          RCol('Rate', width: 100, numeric: true),
+                          RCol('Wages', width: 120, numeric: true),
+                        ],
+                      ],
+                      rows: [
+                        for (final item in detail)
+                          () {
+                            final present = item['isPresent'] == true;
+                            final ot =
+                                ((item['otHours'] ?? 0) as num).toDouble();
+                            final rate =
+                                ((item['hourRate'] ?? 0) as num).toDouble();
+                            return RRow([
+                              _itemDay(item),
+                              '${(item['employee'] is Map ? item['employee']['name'] : null) ?? ''}',
+                              '${item['branch']?['name'] ?? ''}',
+                              present ? 'Present' : 'Absent',
+                              ot > 0 ? ot.toStringAsFixed(1) : '–',
+                              if (admin) ...[
+                                amountOrDash(rate),
+                                amountOrDash(_earn(item)),
+                              ],
+                            ], colors: {
+                              3: present ? AppColors.green : AppColors.brick,
+                            });
+                          }(),
+                      ],
+                    ),
+                ],
+              ),
+      ),
+    ]);
   }
 
   // ── User credit (per user, per period) ────────────────────────────────────
@@ -1255,180 +817,100 @@ class _AttReportViewState extends State<_AttReportView> {
     final pending = n('pending');
     final expenses = List.from(l['expenses'] ?? []);
     final payments = List.from(l['payments'] ?? []);
-    final name = l['user']?['name'] ?? '';
-
-    Widget tile(String label, double v, Color c, {String sign = ''}) => Container(
-          constraints: const BoxConstraints(minWidth: 130),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: c.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: c.withValues(alpha: 0.25)),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label,
-                style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
-            const SizedBox(height: 2),
-            Text('$sign₹${_amtFmt.format(v)}',
-                style: TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w700, color: c)),
-          ]),
-        );
-
-    Widget op(String s) => Text(s,
-        style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF9CA3AF)));
-
-    // Outlined box that separates one group of tiles from the next
-    Widget group(Widget child) => Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF9FAFB),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: _atBorder),
-          ),
-          child: child,
-        );
+    final name = '${l['user']?['name'] ?? ''}';
 
     String day(dynamic iso) => iso is String && iso.length >= 10
         ? _dateFmt.format(DateTime.parse(iso.substring(0, 10)))
-        : '—';
+        : '';
 
-    return Container(
-      width: double.infinity,
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.account_balance_wallet_outlined,
-              size: 16, color: _atPrimary),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-                'USER CREDIT${name.isNotEmpty ? ' — $name' : ''}  '
-                '(${_dateFmt.format(_from)} – ${_dateFmt.format(_to)})',
-                style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF6B7280),
-                    letterSpacing: 0.5)),
-          ),
-          if (_isAdmin && _userFilter != null)
-            ElevatedButton.icon(
+    return ReportPanel(
+      title: name.isEmpty ? 'User credit' : 'Credit for $name',
+      caption: 'What the user is owed for ${periodText(_from, _to)}',
+      trailing: _isAdmin && _userFilter != null
+          ? ElevatedButton.icon(
               onPressed: () => _openPayDialog(l),
-              icon: const Icon(Icons.payments_outlined, size: 15),
-              label: const Text('Pay User',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8)),
-              ),
-            ),
+              icon: const Icon(Icons.payments_outlined, size: 18),
+              label: const Text('Pay user'),
+            )
+          : null,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FigureStrip([
+          ReportFigure('Brought forward', rupees(n('previousPending'))),
+          ReportFigure('Employees', rupees(n('attendanceTotal')), op: '+'),
+          ReportFigure('User expenses', rupees(n('expenseTotal')), op: '+'),
+          ReportFigure('Total owed', rupees(n('total')), op: '=', strong: true),
         ]),
         const SizedBox(height: 10),
-        // Same tiles, grouped: (owed = Total) · (Paid to User) · (Pending)
-        Wrap(spacing: 10, runSpacing: 10, children: [
-          group(Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                tile('Previous Pending', n('previousPending'),
-                    const Color(0xFF6B7280)),
-                op('+'),
-                tile('Employees Amount', n('attendanceTotal'), _atPurple),
-                op('+'),
-                tile('User Expense', n('expenseTotal'),
-                    const Color(0xFFEA580C)),
-                op('='),
-                tile('Total', n('total'), _atPrimary),
-              ])),
-          // Tap to see the individual payments made to the user
-          group(Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => _showUserPayments(l),
-              child: Stack(children: [
-                tile('Paid to User', n('paidTotal'), const Color(0xFF2563EB),
-                    sign: '− '),
-                const Positioned(
-                  right: 6,
-                  top: 6,
-                  child: Icon(Icons.open_in_new_rounded,
-                      size: 12, color: Color(0xFF2563EB)),
-                ),
-              ]),
-            ),
-          )),
-          group(tile('Pending', pending,
-              pending > 0 ? const Color(0xFFDC2626) : _atGreen)),
+        FigureStrip([
+          ReportFigure('Total owed', rupees(n('total'))),
+          ReportFigure('Paid to user', rupees(n('paidTotal')),
+              color: _paidColor,
+              op: '−',
+              note: plural(payments.length, 'payment'),
+              onTap: () => _showUserPayments(l)),
+          ReportFigure(pending >= 0 ? 'Still to pay' : 'Paid ahead',
+              rupees(pending.abs()),
+              color: pending > 0 ? AppColors.brick : AppColors.green,
+              op: '=',
+              strong: true),
         ]),
-        if (expenses.isNotEmpty || payments.isNotEmpty) ...[
-          const SizedBox(height: 8),
+        if (expenses.isNotEmpty || payments.isNotEmpty)
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
-              dense: true,
               title: Text(
-                  '${expenses.length} expense(s), ${payments.length} payment(s) in this period',
-                  style:
-                      const TextStyle(fontSize: 12, color: Color(0xFF374151))),
+                  '${expenses.length} expense${expenses.length == 1 ? '' : 's'} '
+                  'and ${payments.length} payment${payments.length == 1 ? '' : 's'} in these dates',
+                  style: const TextStyle(fontSize: 14, color: AppColors.ink)),
               children: [
-                ...expenses.map((e) => ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.receipt_long_rounded,
-                          size: 16, color: Color(0xFFEA580C)),
-                      title: Text(
-                          '${e['category'] ?? '—'}'
-                          '${(e['description'] ?? '').toString().isNotEmpty ? ' · ${e['description']}' : ''}',
-                          style: const TextStyle(fontSize: 12)),
-                      subtitle: Text(day(e['date']),
-                          style: const TextStyle(fontSize: 11)),
-                      trailing: Text('+ ₹${_amtFmt.format(e['amount'] ?? 0)}',
+                for (final e in expenses)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.receipt_long_outlined,
+                        size: 18, color: AppColors.muted),
+                    title: Text(
+                        ['${e['category'] ?? ''}', '${e['description'] ?? ''}']
+                            .where((t) => t.trim().isNotEmpty)
+                            .join(', '),
+                        style: const TextStyle(fontSize: 14)),
+                    subtitle: Text(day(e['date'])),
+                    trailing: Text('+ ${rupees(((e['amount'] ?? 0) as num))}',
+                        style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: kTabular)),
+                  ),
+                for (final p in payments)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.payments_outlined,
+                        size: 18, color: _paidColor),
+                    title: Text(
+                        'Paid to user, ${'${p['paymentMode'] ?? ''}'.toUpperCase()}',
+                        style: const TextStyle(fontSize: 14)),
+                    subtitle: Text(day(p['date'])),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('− ${rupees(((p['amount'] ?? 0) as num))}',
                           style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFFEA580C))),
-                    )),
-                ...payments.map((p) => ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.payments_outlined,
-                          size: 16, color: Color(0xFF2563EB)),
-                      title: Text(
-                          'Paid to user · ${(p['paymentMode'] ?? '').toString().toUpperCase()}',
-                          style: const TextStyle(fontSize: 12)),
-                      subtitle: Text(day(p['date']),
-                          style: const TextStyle(fontSize: 11)),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text('− ₹${_amtFmt.format(p['amount'] ?? 0)}',
-                            style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF2563EB))),
-                        if (_isAdmin)
-                          IconButton(
-                            tooltip: 'Delete payment',
-                            icon: const Icon(Icons.delete_outline_rounded,
-                                size: 16, color: Color(0xFFDC2626)),
-                            onPressed: () => _deletePayment(p['_id']),
-                          ),
-                      ]),
-                    )),
+                              fontFeatures: kTabular,
+                              color: _paidColor)),
+                      if (_isAdmin)
+                        IconButton(
+                          tooltip: 'Delete payment',
+                          icon: const Icon(Icons.delete_outline_rounded,
+                              size: 18, color: AppColors.brick),
+                          onPressed: () => _deletePayment(p['_id']),
+                        ),
+                    ]),
+                  ),
               ],
             ),
           ),
-        ],
       ]),
     );
   }
@@ -1440,7 +922,7 @@ class _AttReportViewState extends State<_AttReportView> {
     String day(dynamic iso) => iso is String && iso.length >= 10
         ? _dateFmt.format(DateTime.parse(iso.substring(0, 10)))
         : '—';
-    const blue = Color(0xFF2563EB);
+    const blue = _paidColor;
 
     showDialog(
       context: context,
@@ -1512,7 +994,8 @@ class _AttReportViewState extends State<_AttReportView> {
                                     if (desc.isNotEmpty) desc,
                                   ].join(' · '),
                                   style: const TextStyle(fontSize: 11)),
-                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          trailing:
+                              Row(mainAxisSize: MainAxisSize.min, children: [
                             Text('₹${_amtFmt.format(p['amount'] ?? 0)}',
                                 style: const TextStyle(
                                     fontSize: 13,
@@ -1537,7 +1020,8 @@ class _AttReportViewState extends State<_AttReportView> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
               child: Row(children: [
-                Text('${payments.length} payment${payments.length == 1 ? '' : 's'}',
+                Text(
+                    '${payments.length} payment${payments.length == 1 ? '' : 's'}',
                     style: const TextStyle(
                         fontSize: 12, color: Color(0xFF6B7280))),
                 const Spacer(),
@@ -1545,7 +1029,9 @@ class _AttReportViewState extends State<_AttReportView> {
                     style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
                 Text('₹${_amtFmt.format(total)}',
                     style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w800, color: blue)),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: blue)),
               ]),
             ),
           ]),
@@ -1670,432 +1156,4 @@ class _AttReportViewState extends State<_AttReportView> {
       _load();
     }
   }
-
-  Widget _wideView(Map<String, Map<String, dynamic>> summary) {
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(width: 240, child: _summaryPanel(summary)),
-      const VerticalDivider(width: 1, color: _atBorder),
-      Expanded(child: _detailTable()),
-    ]);
-  }
-
-  // shrinkWrap: used inside the phone page's own scroll view
-  Widget _summaryPanel(Map<String, Map<String, dynamic>> summary,
-      {bool shrinkWrap = false}) {
-    return Container(
-      color: Colors.white,
-      child: ListView(
-          shrinkWrap: shrinkWrap,
-          physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-          padding: const EdgeInsets.all(14),
-          children: [
-        const Text('EMPLOYEE SUMMARY',
-            style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF6B7280),
-                letterSpacing: 0.5)),
-        const SizedBox(height: 12),
-        ...summary.values.map((s) => Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                  color: _atBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: _atBorder)),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      _empAvatar(s),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: Text(s['name'] as String,
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: _atPrimary))),
-                    ]),
-                    const SizedBox(height: 8),
-                    Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _miniStat(
-                              'Present', '${s['presentDays']}d', _atGreen),
-                          _miniStat('Absent', '${s['absentDays']}d',
-                              const Color(0xFFDC2626)),
-                          _miniStat(
-                              'OT',
-                              '${(s['otHours'] as double).toStringAsFixed(1)}h',
-                              _atPurple),
-                          if (_isAdmin)
-                            _miniStat(
-                                '₹',
-                                _amtFmt.format(s['earnings'] as double),
-                                _atPrimary),
-                        ]),
-                  ]),
-            )),
-      ]),
-    );
-  }
-
-  Widget _detailTable() {
-    const hdr = TextStyle(
-        fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF6B7280));
-    final rows = _sortedItems;
-    final isAdmin = _isAdmin;
-    return Column(children: [
-      Container(
-        color: const Color(0xFFF9FAFB),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(children: [
-          const SizedBox(width: 82, child: Text('Date', style: hdr)),
-          const Expanded(flex: 2, child: Text('Employee', style: hdr)),
-          const Expanded(flex: 2, child: Text('Branch', style: hdr)),
-          const SizedBox(
-              width: 70,
-              child: Text('Status', style: hdr, textAlign: TextAlign.center)),
-          const SizedBox(
-              width: 60,
-              child: Text('OT Hrs', style: hdr, textAlign: TextAlign.center)),
-          if (isAdmin) ...const [
-            SizedBox(
-                width: 75,
-                child: Text('Rate', style: hdr, textAlign: TextAlign.right)),
-            SizedBox(
-                width: 85,
-                child:
-                    Text('Earnings', style: hdr, textAlign: TextAlign.right)),
-          ],
-        ]),
-      ),
-      const Divider(height: 1, color: _atBorder),
-      Expanded(
-        child: ListView.separated(
-          itemCount: rows.length,
-          separatorBuilder: (_, __) =>
-              const Divider(height: 1, color: Color(0xFFF3F4F6)),
-          itemBuilder: (_, i) {
-            final item = rows[i];
-            final present = item['isPresent'] == true;
-            final ot = (item['otHours'] ?? 0).toDouble();
-            final rate = (item['hourRate'] ?? 0).toDouble();
-            final earn = (present ? 8.0 : 0.0) * rate + ot * rate;
-            final emp = item['employee'] is Map ? item['employee'] : {};
-            return Container(
-              color: i.isEven ? Colors.white : const Color(0xFFFAFAFA),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-              child: Row(children: [
-                SizedBox(
-                    width: 82,
-                    child: Text(_dateFmt.format(DateTime.parse((item['date'] as String).substring(0, 10))),
-                        style: const TextStyle(
-                            fontSize: 12, color: Color(0xFF6B7280)))),
-                Expanded(
-                    flex: 2,
-                    child: Row(children: [
-                      _empAvatar(emp, size: 24),
-                      const SizedBox(width: 6),
-                      Expanded(
-                          child: Text(emp['name'] ?? '—',
-                              style: const TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w500),
-                              overflow: TextOverflow.ellipsis)),
-                    ])),
-                Expanded(
-                    flex: 2,
-                    child: Text(item['branch']?['name'] ?? '—',
-                        style: const TextStyle(
-                            fontSize: 12, color: Color(0xFF6B7280)))),
-                SizedBox(
-                    width: 70, child: Center(child: _statusBadge(present))),
-                SizedBox(
-                    width: 60,
-                    child: Text(ot > 0 ? ot.toStringAsFixed(1) : '—',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: ot > 0 ? _atPurple : const Color(0xFFD1D5DB),
-                            fontWeight:
-                                ot > 0 ? FontWeight.w600 : FontWeight.normal))),
-                if (isAdmin) ...[
-                SizedBox(
-                    width: 75,
-                    child: Text(rate > 0 ? '₹${_amtFmt.format(rate)}' : '—',
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                            fontSize: 12, color: Color(0xFF6B7280)))),
-                SizedBox(
-                    width: 85,
-                    child: Text(earn > 0 ? '₹${_amtFmt.format(earn)}' : '—',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: earn > 0
-                                ? _atPrimary
-                                : const Color(0xFFD1D5DB)))),
-                ],
-              ]),
-            );
-          },
-        ),
-      ),
-    ]);
-  }
-
-  Widget _mobileCard(Map item) {
-    final present = item['isPresent'] == true;
-    final ot = (item['otHours'] ?? 0).toDouble();
-    final rate = (item['hourRate'] ?? 0).toDouble();
-    final earn = (present ? 8.0 : 0.0) * rate + ot * rate;
-    final emp = item['employee'] is Map ? item['employee'] : {};
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: _atBorder)),
-      child: Row(children: [
-        _empAvatar(emp),
-        const SizedBox(width: 10),
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(emp['name'] ?? '—',
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          Text(
-              '${item['branch']?['name'] ?? '—'}  ·  ${_dateFmt.format(DateTime.parse((item['date'] as String).substring(0, 10)))}',
-              style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
-          if (ot > 0)
-            Text('OT: ${ot.toStringAsFixed(1)} hrs',
-                style: const TextStyle(fontSize: 11, color: _atPurple)),
-        ])),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          _statusBadge(present),
-          if (earn > 0 && _isAdmin) ...[
-            const SizedBox(height: 4),
-            Text('₹${_amtFmt.format(earn)}',
-                style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: _atPrimary)),
-          ],
-        ]),
-      ]),
-    );
-  }
-
-  Widget _empAvatar(Map emp, {double size = 30}) {
-    final photo = emp['photo'] as String?;
-    if (photo != null && photo.isNotEmpty) {
-      try {
-        return ClipRRect(
-            borderRadius: BorderRadius.circular(size * 0.3),
-            child: Image.memory(base64Decode(photo),
-                width: size, height: size, fit: BoxFit.cover));
-      } catch (_) {}
-    }
-    final name = (emp['name'] as String? ?? '?');
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-          color: _atGreen.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(size * 0.3)),
-      child: Center(
-          child: Text(name[0].toUpperCase(),
-              style: TextStyle(
-                  fontSize: size * 0.42,
-                  fontWeight: FontWeight.w700,
-                  color: _atPrimary))),
-    );
-  }
-
-  Widget _statusBadge(bool present) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: present ? const Color(0xFFDCFCE7) : const Color(0xFFFEF2F2),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(present ? 'Present' : 'Absent',
-            style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: present ? _atGreen : const Color(0xFFDC2626))),
-      );
-
-  Widget _statChip(String label, String value, Color color,
-          {bool bold = false}) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label,
-            style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280))),
-        Text(value,
-            style: TextStyle(
-                fontSize: bold ? 14 : 13,
-                fontWeight: FontWeight.bold,
-                color: color)),
-      ]);
-
-  Widget _miniStat(String label, String value, Color color) =>
-      Column(children: [
-        Text(value,
-            style: TextStyle(
-                fontSize: 12, fontWeight: FontWeight.bold, color: color)),
-        Text(label,
-            style: const TextStyle(fontSize: 9, color: Color(0xFF9CA3AF))),
-      ]);
-
-  Widget _filters() {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Wrap(spacing: 10, runSpacing: 8, children: [
-        if (_isAdmin)
-          DropdownButton<String?>(
-            value: _userFilter,
-            hint: const Text('All Employees', style: TextStyle(fontSize: 13)),
-            style: const TextStyle(fontSize: 13, color: Colors.black87),
-            underline: const SizedBox(),
-            items: [
-              const DropdownMenuItem(
-                  value: null, child: Text('All Employees')),
-              ..._users.map((u) => DropdownMenuItem(
-                  value: u['_id'] as String,
-                  child: Text('${u['name'] ?? ''} (${u['userId'] ?? ''})'))),
-            ],
-            onChanged: (v) {
-              setState(() {
-                _userFilter = v;
-                _ledger = null;
-              });
-              _load();
-            },
-          ),
-        // Users only see the current week — no date picking
-        if (!_isAdmin)
-          _dateChip(
-              'This Week',
-              null,
-              null,
-              text:
-                  '${DateFormat('dd MMM').format(_from)} – ${DateFormat('dd MMM yy').format(_to)}'),
-        if (_isAdmin) ...[
-        _dateChip('From', _from, () async {
-          final now = DateTime.now();
-          final p = await showDatePicker(
-              context: context,
-              initialDate: _from,
-              firstDate: DateTime(2020),
-              lastDate: DateTime(now.year, now.month, now.day),
-              builder: (c, ch) => Theme(
-                  data: Theme.of(c).copyWith(
-                      colorScheme: const ColorScheme.light(primary: _atGreen)),
-                  child: ch!));
-          if (p != null) {
-            setState(() => _from = p);
-            _load();
-          }
-        }),
-        _dateChip('To', _to, () async {
-          final now = DateTime.now();
-          final today = DateTime(now.year, now.month, now.day);
-          final p = await showDatePicker(
-              context: context,
-              initialDate: _to.isAfter(today) ? today : _to,
-              firstDate: DateTime(2020),
-              lastDate: today,
-              builder: (c, ch) => Theme(
-                  data: Theme.of(c).copyWith(
-                      colorScheme: const ColorScheme.light(primary: _atGreen)),
-                  child: ch!));
-          if (p != null) {
-            setState(() => _to = p);
-            _load();
-          }
-        }),
-        ],
-        DropdownButton<String?>(
-          value: _branchId,
-          hint: const Text('All Branches', style: TextStyle(fontSize: 13)),
-          style: const TextStyle(fontSize: 13, color: Colors.black87),
-          underline: const SizedBox(),
-          items: [
-            const DropdownMenuItem(value: null, child: Text('All Branches')),
-            ..._branches.map((b) => DropdownMenuItem(
-                value: b['_id'] as String, child: Text(b['name'] ?? '')))
-          ],
-          onChanged: (v) {
-            setState(() => _branchId = v);
-            _load();
-          },
-        ),
-        DropdownButton<String?>(
-          value: _labourType,
-          hint: const Text('All Labour', style: TextStyle(fontSize: 13)),
-          style: const TextStyle(fontSize: 13, color: Colors.black87),
-          underline: const SizedBox(),
-          items: const [
-            DropdownMenuItem(value: null, child: Text('All Labour')),
-            DropdownMenuItem(value: 'ot', child: Text('OT Labour')),
-            DropdownMenuItem(value: 'normal', child: Text('Normal Labour')),
-          ],
-          onChanged: (v) => setState(() => _labourType = v),
-        ),
-        if (_isAdmin) ...[
-        _quickBtn('This Week', () {
-          final now = DateTime.now();
-          final sun = now.weekday % 7;
-          setState(() {
-            _from = DateTime(now.year, now.month, now.day - sun);
-            _to = _from.add(const Duration(days: 6));
-          });
-          _load();
-        }),
-        _quickBtn('This Month', () {
-          final n = DateTime.now();
-          setState(() {
-            _from = DateTime(n.year, n.month, 1);
-            _to = DateTime(n.year, n.month + 1, 0);
-          });
-          _load();
-        }),
-        ],
-      ]),
-    );
-  }
-
-  Widget _dateChip(String label, DateTime? date, VoidCallback? onTap,
-          {String? text}) =>
-      InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-            border: Border.all(color: _atBorder),
-            borderRadius: BorderRadius.circular(8),
-            color: Colors.white),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.calendar_today_outlined, size: 14, color: _atGreen),
-          const SizedBox(width: 6),
-          Text('$label: ${text ?? DateFormat('dd MMM yy').format(date!)}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF374151))),
-        ]),
-      ));
-
-  Widget _quickBtn(String label, VoidCallback onTap) => TextButton(
-        onPressed: onTap,
-        style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            foregroundColor: _atPrimary,
-            backgroundColor: const Color(0xFFF0F9F4),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-        child: Text(label,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-      );
 }
