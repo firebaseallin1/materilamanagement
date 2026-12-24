@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -26,8 +27,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _shots = String.fromEnvironment('SHOTS');
 
 final _today = DateUtils.dateOnly(DateTime.now());
-String _d(int daysAgo) => DateFormat('yyyy-MM-dd')
-    .format(_today.subtract(Duration(days: daysAgo)));
+String _d(int daysAgo) =>
+    DateFormat('yyyy-MM-dd').format(_today.subtract(Duration(days: daysAgo)));
 // Dates inside this week, so every default period includes them
 String _w(int i) {
   final sun = _today.subtract(Duration(days: _today.weekday % 7));
@@ -40,66 +41,251 @@ final _emp1 = {'_id': 'e1', 'name': 'Murugan K', 'empCode': 'E014'};
 final _emp2 = {'_id': 'e2', 'name': 'Selvi R', 'empCode': 'E022'};
 
 final _data = <String, Object>{
-  '/branches': [_branch, {'_id': 'b2', 'name': 'Vilankurichi Yard'}],
+  '/branches': [
+    _branch,
+    {'_id': 'b2', 'name': 'Vilankurichi Yard'}
+  ],
   '/payments': [
-    {'type': 'received', 'category': 'measurement', 'amount': 185000, 'paymentMode': 'online', 'partyName': 'Sri Vari Builders', 'date': _w(1), 'branch': _branch},
-    {'type': 'received', 'category': 'regular', 'amount': 42500, 'paymentMode': 'upi', 'partyName': 'Kovai Homes', 'date': _w(2)},
-    {'type': 'paid', 'category': 'labor', 'amount': 38400, 'paymentMode': 'cash', 'partyName': 'Weekly wages', 'date': _w(2), 'employee': 'e1'},
-    {'type': 'paid', 'category': 'transport', 'amount': 12600, 'paymentMode': 'upi', 'partyName': 'KPS Transport', 'date': _w(3)},
-    {'type': 'paid', 'category': 'vendor', 'amount': 75000, 'paymentMode': 'online', 'partyName': 'SNA Traders', 'date': _w(3)},
+    {
+      'type': 'received',
+      'category': 'measurement',
+      'amount': 185000,
+      'paymentMode': 'online',
+      'partyName': 'Sri Vari Builders',
+      'date': _w(1),
+      'branch': _branch
+    },
+    {
+      'type': 'received',
+      'category': 'regular',
+      'amount': 42500,
+      'paymentMode': 'upi',
+      'partyName': 'Kovai Homes',
+      'date': _w(2)
+    },
+    {
+      'type': 'paid',
+      'category': 'labor',
+      'amount': 38400,
+      'paymentMode': 'cash',
+      'partyName': 'Weekly wages',
+      'date': _w(2),
+      'employee': 'e1'
+    },
+    {
+      'type': 'paid',
+      'category': 'transport',
+      'amount': 12600,
+      'paymentMode': 'upi',
+      'partyName': 'KPS Transport',
+      'date': _w(3)
+    },
+    {
+      'type': 'paid',
+      'category': 'vendor',
+      'amount': 75000,
+      'paymentMode': 'online',
+      'partyName': 'SNA Traders',
+      'date': _w(3)
+    },
   ],
   '/expenses': [
-    {'category': 'Diesel', 'description': 'JCB, 60 litres', 'amount': 5820, 'date': _w(1), 'branch': _branch},
-    {'category': 'Tea and snacks', 'description': 'Site crew', 'amount': 640, 'date': _w(2), 'branch': _branch},
-    {'category': 'Diesel', 'description': 'Tipper lorry', 'amount': 4210.5, 'date': _w(3), 'branch': {'name': 'Vilankurichi Yard'}},
-    {'category': 'Tools', 'description': 'Measuring tape, trowels and two spirit levels for the new crew', 'amount': 2380, 'date': _w(3)},
+    {
+      'category': 'Diesel',
+      'description': 'JCB, 60 litres',
+      'amount': 5820,
+      'date': _w(1),
+      'branch': _branch
+    },
+    {
+      'category': 'Tea and snacks',
+      'description': 'Site crew',
+      'amount': 640,
+      'date': _w(2),
+      'branch': _branch
+    },
+    {
+      'category': 'Diesel',
+      'description': 'Tipper lorry',
+      'amount': 4210.5,
+      'date': _w(3),
+      'branch': {'name': 'Vilankurichi Yard'}
+    },
+    {
+      'category': 'Tools',
+      'description':
+          'Measuring tape, trowels and two spirit levels for the new crew',
+      'amount': 2380,
+      'date': _w(3)
+    },
   ],
   '/advances': [
     {'type': 'given', 'amount': 3000, 'date': _w(1), 'employee': _emp2},
     {'type': 'returned', 'amount': 1000, 'date': _w(3), 'employee': _emp2},
   ],
   '/measurements': [
-    {'dcNo': 'DC-2291', 'totalAmount': 128450, 'location': 'Vadavalli', 'villaNo': 'Villa 12', 'date': _w(1)},
-    {'dcNo': 'DC-2296', 'totalAmount': 96320, 'location': 'Thudiyalur', 'site': 'Block B', 'date': _w(2)},
+    {
+      'dcNo': 'DC-2291',
+      'totalAmount': 128450,
+      'location': 'Vadavalli',
+      'villaNo': 'Villa 12',
+      'date': _w(1)
+    },
+    {
+      'dcNo': 'DC-2296',
+      'totalAmount': 96320,
+      'location': 'Thudiyalur',
+      'site': 'Block B',
+      'date': _w(2)
+    },
     // Villa 5 is the sample villa sheet: 4 lines, ₹84,433.80
-    {'dcNo': 'DC-101', 'amount': 55, 'totalAmount': 23038.4, 'villaNo': 'Villa 5', 'date': _w(0), 'rows': [{'type': 'inside', 'total': 418.88, 'measurementTypeName': 'Footing'}]},
-    {'dcNo': 'DC-102', 'amount': 55, 'totalAmount': 37612.85, 'villaNo': 'villa 5 ', 'date': _w(1), 'rows': [{'type': 'inside', 'total': 683.87, 'measurementTypeName': 'Plinth beam'}]},
-    {'dcNo': 'DC-103', 'amount': 55, 'totalAmount': 23782.55, 'villaNo': 'Villa 5', 'date': _w(2), 'rows': [{'type': 'inside', 'total': 342.25, 'measurementTypeName': 'Column covering'}, {'type': 'inside', 'total': 90.16, 'measurementTypeName': 'Basement beam'}]},
+    {
+      'dcNo': 'DC-101',
+      'amount': 55,
+      'totalAmount': 23038.4,
+      'villaNo': 'Villa 5',
+      'date': _w(0),
+      'rows': [
+        {'type': 'inside', 'total': 418.88, 'measurementTypeName': 'Footing'}
+      ]
+    },
+    {
+      'dcNo': 'DC-102',
+      'amount': 55,
+      'totalAmount': 37612.85,
+      'villaNo': 'villa 5 ',
+      'date': _w(1),
+      'rows': [
+        {
+          'type': 'inside',
+          'total': 683.87,
+          'measurementTypeName': 'Plinth beam'
+        }
+      ]
+    },
+    {
+      'dcNo': 'DC-103',
+      'amount': 55,
+      'totalAmount': 23782.55,
+      'villaNo': 'Villa 5',
+      'date': _w(2),
+      'rows': [
+        {
+          'type': 'inside',
+          'total': 342.25,
+          'measurementTypeName': 'Column covering'
+        },
+        {
+          'type': 'inside',
+          'total': 90.16,
+          'measurementTypeName': 'Basement beam'
+        }
+      ]
+    },
   ],
   '/attendance': [
     for (var i = 0; i <= _today.weekday % 7; i++) ...[
-      {'employee': _emp1, 'branch': _branch, 'date': '${_d(i)}T00:00:00.000Z', 'isPresent': true, 'otHours': i == 0 ? 2 : 0, 'hourRate': 75, 'otEnabled': true},
-      {'employee': _emp2, 'branch': _branch, 'date': '${_d(i)}T00:00:00.000Z', 'isPresent': i != 1, 'otHours': 0, 'hourRate': 62.5},
+      {
+        'employee': _emp1,
+        'branch': _branch,
+        'date': '${_d(i)}T00:00:00.000Z',
+        'isPresent': true,
+        'otHours': i == 0 ? 2 : 0,
+        'hourRate': 75,
+        'otEnabled': true
+      },
+      {
+        'employee': _emp2,
+        'branch': _branch,
+        'date': '${_d(i)}T00:00:00.000Z',
+        'isPresent': i != 1,
+        'otHours': 0,
+        'hourRate': 62.5
+      },
     ],
   ],
   '/attendance/summary': [
-    {'_id': 'e1', 'name': 'Murugan K', 'empCode': 'E014', 'earnings': 4500, 'previousOutstanding': 1200},
-    {'_id': 'e2', 'name': 'Selvi R', 'empCode': 'E022', 'earnings': 3000, 'previousOutstanding': 0},
+    {
+      '_id': 'e1',
+      'name': 'Murugan K',
+      'empCode': 'E014',
+      'earnings': 4500,
+      'previousOutstanding': 1200
+    },
+    {
+      '_id': 'e2',
+      'name': 'Selvi R',
+      'empCode': 'E022',
+      'earnings': 3000,
+      'previousOutstanding': 0
+    },
   ],
   '/users': [
     {'_id': 'u1', 'name': 'Kannan', 'userId': 'kannan'},
   ],
   '/user-expenses/ledger': {
     'user': {'name': 'Kannan'},
-    'previousPending': 2500, 'attendanceTotal': 7500, 'expenseTotal': 1240,
-    'total': 11240, 'paidTotal': 8000, 'pending': 3240,
-    'expenses': [{'category': 'Fuel', 'description': 'Bike', 'amount': 1240, 'date': _w(1)}],
-    'payments': [{'_id': 'p9', 'paymentMode': 'cash', 'amount': 8000, 'date': _w(2)}],
+    'previousPending': 2500,
+    'attendanceTotal': 7500,
+    'expenseTotal': 1240,
+    'total': 11240,
+    'paidTotal': 8000,
+    'pending': 3240,
+    'expenses': [
+      {'category': 'Fuel', 'description': 'Bike', 'amount': 1240, 'date': _w(1)}
+    ],
+    'payments': [
+      {'_id': 'p9', 'paymentMode': 'cash', 'amount': 8000, 'date': _w(2)}
+    ],
     'attendance': [
-      {'employee': _emp1, 'branch': _branch, 'date': '${_d(0)}T00:00:00.000Z', 'isPresent': true, 'otHours': 1, 'hourRate': 75},
+      {
+        'employee': _emp1,
+        'branch': _branch,
+        'date': '${_d(0)}T00:00:00.000Z',
+        'isPresent': true,
+        'otHours': 1,
+        'hourRate': 75
+      },
     ],
   },
   '/vendors': [
-    {'_id': 'v1', 'name': 'SNA Traders', 'address': 'Gandhipuram, Coimbatore', 'gstNo': '33ABCDE1234F1Z5'},
+    {
+      '_id': 'v1',
+      'name': 'SNA Traders',
+      'address': 'Gandhipuram, Coimbatore',
+      'gstNo': '33ABCDE1234F1Z5'
+    },
   ],
   '/vendors/v1/statement': {
-    'vendor': {'_id': 'v1', 'name': 'SNA Traders', 'address': 'Gandhipuram, Coimbatore', 'gstNo': '33ABCDE1234F1Z5'},
+    'vendor': {
+      '_id': 'v1',
+      'name': 'SNA Traders',
+      'address': 'Gandhipuram, Coimbatore',
+      'gstNo': '33ABCDE1234F1Z5'
+    },
     'opening': 19994.56,
     'rows': [
-      {'kind': 'purchase', 'date': _w(1), 'refNo': '1182', 'description': '', 'debit': 113101.96, 'credit': 0},
-      {'kind': 'payment', 'date': _w(2), 'refNo': '', 'description': '', 'paymentMode': 'online', 'debit': 0, 'credit': 75000},
+      {
+        'kind': 'purchase',
+        'date': _w(1),
+        'refNo': '1182',
+        'description': '',
+        'debit': 113101.96,
+        'credit': 0
+      },
+      {
+        'kind': 'payment',
+        'date': _w(2),
+        'refNo': '',
+        'description': '',
+        'paymentMode': 'online',
+        'debit': 0,
+        'credit': 75000
+      },
     ],
-    'totalDebit': 133096.52, 'totalCredit': 75000, 'closing': 58096.52,
+    'totalDebit': 133096.52,
+    'totalCredit': 75000,
+    'closing': 58096.52,
   },
 };
 
@@ -141,8 +327,8 @@ Future<void> _pump(WidgetTester tester, Widget child, Size size,
   await tester.pumpWidget(RepaintBoundary(
     key: _shotKey,
     child: ChangeNotifierProvider(
-      create: (_) => AuthService()
-        ..currentUser = {'name': 'Demo Admin', 'role': role},
+      create: (_) =>
+          AuthService()..currentUser = {'name': 'Demo Admin', 'role': role},
       child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: buildAppTheme(),
@@ -190,12 +376,32 @@ void main() {
     }
   }
 
-  testWidgets('villa report lists every DC of the villa with its total',
+  testWidgets('villa report shows all villas with a summary first',
       (tester) async {
     await http.runWithClient(() async {
       await _pump(tester, const VillaReportScreen(), _wide);
+      expect(find.text('All villas'), findsOneWidget);
+      expect(find.text('Summary of Saibaba Colony'), findsOneWidget);
       // Villa 5 sorts before Villa 12, and 'villa 5 ' is the same villa
-      expect(find.text('Villa 5'), findsWidgets);
+      final v5 = tester.getTopLeft(find.text('Villa 5').first).dy;
+      final v12 = tester.getTopLeft(find.text('Villa 12').first).dy;
+      expect(v5, lessThan(v12));
+      // Villa 12's DC has no rows, so its saved amount is used
+      expect(find.text('₹1,28,450.00'), findsWidgets);
+      expect(find.text('₹2,12,883.80'), findsWidgets);
+    }, _server);
+  });
+
+  testWidgets('villa report lists every DC of one villa with its total',
+      (tester) async {
+    await http.runWithClient(() async {
+      await _pump(tester, const VillaReportScreen(), _wide);
+      await tester.tap(find.text('All villas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Villa 5').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Saibaba Colony, Villa 5'), findsOneWidget);
+      expect(find.text('Villa 12'), findsNothing);
       expect(find.text('DC-103'), findsNWidgets(2));
       expect(find.text('Footing'), findsOneWidget);
       expect(find.text('₹84,433.80'), findsWidgets);
@@ -203,19 +409,62 @@ void main() {
     }, _server);
   });
 
+  test('Excel has the summary sheet first, then one sheet per villa', () {
+    final day = DateTime(2026, 12, 1);
+    final xlsx = buildVillaXlsx(
+      branch: 'Royal Kalpataru',
+      from: day,
+      to: day,
+      villas: [
+        VillaTotals(
+            'Villa 1', 1, [VillaLine(day, 'DC-1', 'Footing', 418.88, 55)]),
+        VillaTotals('Villa 2', 0, []),
+      ],
+    );
+    final zip = ZipDecoder().decodeBytes(xlsx);
+    String part(String name) => utf8.decode(zip.findFile(name)!.content);
+    final book = part('xl/workbook.xml');
+    expect(
+        RegExp(r'<sheet name="([^"]+)"')
+            .allMatches(book)
+            .map((m) => m[1])
+            .toList(),
+        ['Summary', 'Villa 1', 'Villa 2']);
+    final sum = part('xl/worksheets/sheet1.xml');
+    expect(sum, contains('ROYAL KALPATARU - ALL VILLAS'));
+    expect(sum, contains('<f>SUM(E4:E5)</f><v>23038.4</v>'));
+    final v1 = part('xl/worksheets/sheet2.xml');
+    expect(v1, contains('DC-1'));
+    expect(v1, contains('<f>E4*F4</f><v>23038.4</v>'));
+    if (_shots.isNotEmpty) File('$_shots/villa.xlsx').writeAsBytesSync(xlsx);
+  });
+
   test('openings come off a one-type DC, or get their own line', () {
     final lines = villaLines([
-      {'dcNo': '9', 'amount': 50, 'floor': 'G.F', 'date': '2026-12-02', 'rows': [
-        {'type': 'inside', 'total': 120, 'measurementTypeName': 'Lintel'},
-        {'type': 'open', 'total': 20},
-      ]},
-      {'dcNo': '8', 'amount': 60, 'date': '2026-12-01', 'rows': [
-        {'type': 'inside', 'total': 200, 'measurementTypeName': 'Roof slab'},
-        {'type': 'inside', 'total': 50, 'measurementTypeName': 'Sunshade'},
-        {'type': 'open', 'total': 10},
-      ]},
+      {
+        'dcNo': '9',
+        'amount': 50,
+        'floor': 'G.F',
+        'date': '2026-12-02',
+        'rows': [
+          {'type': 'inside', 'total': 120, 'measurementTypeName': 'Lintel'},
+          {'type': 'open', 'total': 20},
+        ]
+      },
+      {
+        'dcNo': '8',
+        'amount': 60,
+        'date': '2026-12-01',
+        'rows': [
+          {'type': 'inside', 'total': 200, 'measurementTypeName': 'Roof slab'},
+          {'type': 'inside', 'total': 50, 'measurementTypeName': 'Sunshade'},
+          {'type': 'open', 'total': 10},
+        ]
+      },
     ]);
-    expect([for (final l in lines) '${l.dcNo} ${l.description} ${l.qty}'], [
+    expect([
+      for (final l in lines) '${l.dcNo} ${l.description} ${l.qty}'
+    ], [
       '8 Roof slab 200.0',
       '8 Sunshade 50.0',
       '8 Less openings -10.0',
@@ -250,8 +499,7 @@ void main() {
   testWidgets('a user sees their own credit, not the date presets',
       (tester) async {
     await http.runWithClient(() async {
-      await _pump(tester, const AttendanceReportScreen(), _phone,
-          role: 'user');
+      await _pump(tester, const AttendanceReportScreen(), _phone, role: 'user');
       expect(tester.takeException(), isNull);
       expect(find.text('Credit for Kannan'), findsOneWidget);
       expect(find.text('₹3,240.00'), findsOneWidget);

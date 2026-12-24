@@ -51,6 +51,9 @@ class PdfTable {
   final List<PdfRow> rows;
   final PdfRow? total;
   final String empty;
+
+  /// Starts the table on a new page.
+  final bool newPage;
   const PdfTable({
     this.title,
     this.caption,
@@ -58,6 +61,7 @@ class PdfTable {
     required this.rows,
     this.total,
     this.empty = 'Nothing in these dates.',
+    this.newPage = false,
   });
 }
 
@@ -142,6 +146,7 @@ Future<Uint8List> buildReportPdf({
         pw.SizedBox(height: 16),
       ],
       for (final t in tables) ...[
+        if (t.newPage) pw.NewPage(),
         ..._table(t, bold),
         pw.SizedBox(height: 16),
       ],

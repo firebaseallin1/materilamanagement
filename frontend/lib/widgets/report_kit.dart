@@ -423,23 +423,27 @@ class ReportPrintButton extends StatelessWidget {
   final bool busy;
   final String label;
   final bool primary;
+  final IconData icon;
+  final String busyLabel;
   const ReportPrintButton({
     super.key,
     required this.onPressed,
     this.busy = false,
     this.label = 'Print or save PDF',
     this.primary = true,
+    this.icon = Icons.print_outlined,
+    this.busyLabel = 'Creating PDF',
   });
 
   @override
   Widget build(BuildContext context) {
-    final icon = busy
+    final glyph = busy
         ? const SizedBox(
             width: 16,
             height: 16,
             child: CircularProgressIndicator(strokeWidth: 2))
-        : const Icon(Icons.print_outlined, size: 18);
-    final text = Text(busy ? 'Creating PDF' : label);
+        : Icon(icon, size: 18);
+    final text = Text(busy ? busyLabel : label);
     final style = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(0, 42)),
       padding:
@@ -450,12 +454,12 @@ class ReportPrintButton extends StatelessWidget {
     return primary
         ? ElevatedButton.icon(
             onPressed: busy ? null : onPressed,
-            icon: icon,
+            icon: glyph,
             label: text,
             style: style)
         : OutlinedButton.icon(
             onPressed: busy ? null : onPressed,
-            icon: icon,
+            icon: glyph,
             label: text,
             style: style.copyWith(
               foregroundColor: const WidgetStatePropertyAll(AppColors.green),
