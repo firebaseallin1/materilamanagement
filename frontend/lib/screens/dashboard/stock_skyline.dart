@@ -1,12 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
-import 'dashboard_home.dart' show numOf, units, FillBar;
+import 'dashboard_home.dart' show numOf, units, FillBar, DashCard;
 
-const _soft = Color(0xFFB9D9C8);
-
-/// Every branch as a tower from the company logo, as tall as its stock.
-/// Tapping one shows what is held there.
+/// Stock in every branch as a bar chart. Tapping a bar shows what that
+/// branch holds.
 class StockSkyline extends StatefulWidget {
   /// Rows from `/stock/branch-wise`.
   final List branches;
@@ -21,7 +19,7 @@ class StockSkyline extends StatefulWidget {
 class _StockSkylineState extends State<StockSkyline>
     with SingleTickerProviderStateMixin {
   late final AnimationController _rise = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1300));
+      vsync: this, duration: const Duration(milliseconds: 1100));
   String? _selectedId;
   bool _started = false;
 
@@ -41,149 +39,140 @@ class _StockSkylineState extends State<StockSkyline>
 
   @override
   Widget build(BuildContext context) {
-    // Largest first, so the branches that matter most are on screen on phones
+    // Largest first, so the branches that matter most come first
     final rows = List.of(widget.branches)
       ..sort((a, b) =>
           numOf(b['totalBalance']).compareTo(numOf(a['totalBalance'])));
     final total = rows.fold<double>(0, (s, b) => s + numOf(b['totalBalance']));
 
-    Widget body;
+    final open = TextButton(
+      onPressed: widget.onOpenStock,
+      style: TextButton.styleFrom(foregroundColor: AppColors.green),
+      child: const Text('Open stock',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+    );
+
     if (rows.isEmpty) {
-      body = Padding(
-        padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
+      return DashCard(
+        icon: Icons.bar_chart_rounded,
+        title: 'Stock Overview',
+        subtitle: 'Stock across your branches',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('No stock has been entered yet.',
-              style: TextStyle(fontSize: 16, color: _soft)),
-          const SizedBox(height: 16),
+              style: TextStyle(fontSize: 15, color: AppColors.muted)),
+          const SizedBox(height: 14),
           ElevatedButton(
               onPressed: widget.onOpenStock, child: const Text('Add stock')),
         ]),
       );
-    } else {
-      final selected = rows.firstWhere((b) => b['_id'] == _selectedId,
-          orElse: () => rows.first);
-      body = LayoutBuilder(builder: (context, c) {
-        final wide = c.maxWidth >= 720;
-        final skyline = _Skyline(
+    }
+
+    final selected = rows.firstWhere((b) => b['_id'] == _selectedId,
+        orElse: () => rows.first);
+    return DashCard(
+      icon: Icons.bar_chart_rounded,
+      title: 'Stock Overview',
+      subtitle:
+          '${units(total)} units in ${rows.length} ${rows.length == 1 ? 'branch' : 'branches'}. Tap a bar to see what it holds.',
+      trailing: open,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _BarChart(
           rows: rows,
           selected: selected,
           rise: _rise,
           onSelect: (b) => setState(() => _selectedId = b['_id']?.toString()),
-        );
-        final detail = AnimatedSwitcher(
-          duration: const Duration(milliseconds: 200),
-          layoutBuilder: (current, previous) => Stack(
-              alignment: Alignment.topLeft,
-              children: [...previous, if (current != null) current]),
-          child: _BranchDetail(
-              key: ValueKey(selected['_id']),
-              branch: selected,
-              onOpenStock: widget.onOpenStock),
-        );
-        return wide
-            ? Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Expanded(child: skyline),
-                SizedBox(
-                    width: 300,
-                    child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 24, 20),
-                        child: detail)),
-              ])
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                    skyline,
-                    Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-                        child: detail),
-                  ]);
-      });
-    }
-
-    return Material(
-      color: AppColors.forest,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const SizedBox(width: double.infinity),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Stock across your branches',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    height: 1.2,
-                    fontWeight: FontWeight.w600)),
-            if (rows.isNotEmpty)
-              Text(
-                  '${units(total)} units in ${rows.length} ${rows.length == 1 ? 'branch' : 'branches'}. Tap a tower to see what it holds.',
-                  style: const TextStyle(color: _soft, fontSize: 15)),
-          ]),
         ),
-        body,
+        const SizedBox(height: 16),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: _BranchDetail(key: ValueKey(selected['_id']), branch: selected),
+        ),
       ]),
     );
   }
 }
 
-class _Skyline extends StatelessWidget {
+/// A round step for the axis: 384 → 400, 1,230 → 1,500.
+double _niceMax(double v) {
+  if (v <= 0) return 4;
+  final mag = math.pow(10, (math.log(v) / math.ln10).floor()).toDouble();
+  for (final m in [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]) {
+    if (m * mag >= v) return m * mag;
+  }
+  return 10 * mag;
+}
+
+class _BarChart extends StatelessWidget {
   final List rows;
   final dynamic selected;
   final Animation<double> rise;
   final ValueChanged<dynamic> onSelect;
-  const _Skyline(
+  const _BarChart(
       {required this.rows,
       required this.selected,
       required this.rise,
       required this.onSelect});
 
-  static const _towerMax = 190.0;
-  static const _labelH = 58.0;
+  static const _plot = 200.0;
+  static const _axis = 44.0;
 
   @override
   Widget build(BuildContext context) {
-    final max =
-        rows.fold<double>(0, (m, b) => math.max(m, numOf(b['totalBalance'])));
-    return LayoutBuilder(builder: (context, c) {
-      const pad = 16.0;
-      final slot = ((c.maxWidth - pad * 2) / rows.length).clamp(96.0, 150.0);
-      final width = math.max(c.maxWidth, slot * rows.length + pad * 2);
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: width,
-          height: _towerMax + 30 + _labelH,
-          child: CustomPaint(
-            painter: const _RoadPainter(_labelH),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: pad),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < rows.length; i++)
-                    SizedBox(width: slot, child: _tower(context, i, max)),
-                ],
-              ),
+    final top = _niceMax(
+        rows.fold<double>(0, (m, b) => math.max(m, numOf(b['totalBalance']))));
+    return Column(children: [
+      SizedBox(
+        height: _plot + 26,
+        child: CustomPaint(
+          painter: _GridPainter(top: top, plot: _plot, axis: _axis),
+          child: Padding(
+            padding: const EdgeInsets.only(left: _axis),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  Expanded(child: _bar(i, top)),
+              ],
             ),
           ),
         ),
-      );
-    });
+      ),
+      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.only(left: _axis),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final b in rows)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Text(b['branch']?['name']?.toString() ?? 'Unnamed',
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.2,
+                        color: AppColors.ink,
+                        fontWeight: identical(b, selected)
+                            ? FontWeight.w700
+                            : FontWeight.w500)),
+              ),
+            ),
+        ]),
+      ),
+    ]);
   }
 
-  Widget _tower(BuildContext context, int i, double max) {
+  Widget _bar(int i, double top) {
     final b = rows[i];
     final value = numOf(b['totalBalance']);
     final name = b['branch']?['name']?.toString() ?? 'Unnamed branch';
     final active = identical(b, selected);
-    final target = max <= 0 || value <= 0
-        ? 4.0
-        : math.max(4.0, value / max * _towerMax);
-    final start = rows.length == 1 ? 0.0 : i / (rows.length - 1) * 0.45;
+    final target = value <= 0 ? 3.0 : math.max(3.0, value / top * _plot);
+    final start = rows.length == 1 ? 0.0 : i / (rows.length - 1) * 0.4;
     final anim = CurvedAnimation(
         parent: rise,
-        curve: Interval(start, start + 0.55, curve: Curves.easeOutCubic));
+        curve: Interval(start, start + 0.6, curve: Curves.easeOutCubic));
 
     return Semantics(
       button: true,
@@ -192,25 +181,18 @@ class _Skyline extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: () => onSelect(b),
-        hoverColor: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(8),
         child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
           FadeTransition(
             opacity: anim,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(units(value),
-                    style: TextStyle(
-                        color: value < 0
-                            ? AppColors.amber
-                            : active
-                                ? Colors.white
-                                : _soft,
-                        fontSize: 16,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                        fontFeatures: kTabular)),
-              ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(units(value),
+                  style: TextStyle(
+                      color: value < 0 ? AppColors.brick : AppColors.ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: kTabular)),
             ),
           ),
           const SizedBox(height: 4),
@@ -218,31 +200,30 @@ class _Skyline extends StatelessWidget {
             animation: anim,
             builder: (_, child) =>
                 SizedBox(height: target * anim.value, child: child),
-            child: TweenAnimationBuilder<Color?>(
-              tween: ColorTween(
-                  end: active ? AppColors.leaf : const Color(0xFF13784C)),
-              duration: const Duration(milliseconds: 200),
-              builder: (_, color, __) => FractionallySizedBox(
-                widthFactor: 0.62,
-                child: CustomPaint(
-                    size: Size.infinite,
-                    painter: _TowerPainter(color!, i % 3)),
+            child: FractionallySizedBox(
+              widthFactor: 0.6,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                decoration: BoxDecoration(
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(6)),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: active
+                        ? const [Color(0xFF4ADE80), Color(0xFF15803D)]
+                        : const [Color(0xFF22C55E), Color(0xFF16803C)],
+                  ),
+                  boxShadow: active
+                      ? const [
+                          BoxShadow(
+                              color: Color(0x5522C55E),
+                              blurRadius: 12,
+                              offset: Offset(0, 4)),
+                        ]
+                      : null,
+                ),
               ),
-            ),
-          ),
-          SizedBox(
-            height: _labelH,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
-              child: Text(name,
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: active ? Colors.white : const Color(0xFFE0EEE6),
-                      fontSize: 14,
-                      height: 1.15,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w400)),
             ),
           ),
         ]),
@@ -251,57 +232,44 @@ class _Skyline extends StatelessWidget {
   }
 }
 
-/// A tower with one of the logo's roof lines. The highest point is the value.
-class _TowerPainter extends CustomPainter {
-  final Color color;
-  final int roof;
-  const _TowerPainter(this.color, this.roof);
+/// Light grid lines with the axis figures on the left.
+class _GridPainter extends CustomPainter {
+  final double top, plot, axis;
+  const _GridPainter(
+      {required this.top, required this.plot, required this.axis});
 
   @override
   void paint(Canvas canvas, Size s) {
-    final cut = math.min(s.width * 0.3, s.height * 0.5);
-    final top = switch (roof) {
-      0 => [Offset(0, cut), Offset(s.width, 0)],
-      1 => [Offset(0, cut), Offset(s.width / 2, 0), Offset(s.width, cut)],
-      _ => [Offset.zero, Offset(s.width, cut)],
-    };
-    canvas.drawPath(
-        Path()
-          ..addPolygon(
-              [...top, Offset(s.width, s.height), Offset(0, s.height)], true),
-        Paint()..color = color);
+    final line = Paint()
+      ..color = const Color(0xFFE8EEEA)
+      ..strokeWidth = 1;
+    final base = Paint()
+      ..color = const Color(0xFFCBD5CF)
+      ..strokeWidth = 1.2;
+    for (var i = 0; i <= 4; i++) {
+      final y = s.height - plot * i / 4;
+      canvas.drawLine(Offset(axis, y), Offset(s.width, y), i == 0 ? base : line);
+      final tp = TextPainter(
+        text: TextSpan(
+            text: units(top * i / 4),
+            style: const TextStyle(
+                fontFamily: 'AnekLatin',
+                fontSize: 12.5,
+                color: AppColors.muted)),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: axis - 8);
+      tp.paint(canvas, Offset(axis - 8 - tp.width, y - tp.height / 2));
+    }
   }
 
   @override
-  bool shouldRepaint(_TowerPainter o) => o.color != color || o.roof != roof;
-}
-
-/// The road from the logo, under the towers.
-class _RoadPainter extends CustomPainter {
-  final double labelHeight;
-  const _RoadPainter(this.labelHeight);
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final y = s.height - labelHeight;
-    canvas.drawPath(
-        Path()
-          ..moveTo(0, y)
-          ..lineTo(s.width, y)
-          ..quadraticBezierTo(s.width * 0.45, y + 3, 0, y + 11)
-          ..close(),
-        Paint()..color = AppColors.leaf);
-  }
-
-  @override
-  bool shouldRepaint(_RoadPainter old) => old.labelHeight != labelHeight;
+  bool shouldRepaint(_GridPainter o) =>
+      o.top != top || o.plot != plot || o.axis != axis;
 }
 
 class _BranchDetail extends StatelessWidget {
   final dynamic branch;
-  final VoidCallback onOpenStock;
-  const _BranchDetail(
-      {super.key, required this.branch, required this.onOpenStock});
+  const _BranchDetail({super.key, required this.branch});
 
   @override
   Widget build(BuildContext context) {
@@ -310,68 +278,58 @@ class _BranchDetail extends StatelessWidget {
     final top = materials.take(4).toList();
     final max = top.isEmpty ? 0.0 : numOf(top.first['balance']);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(branch['branch']?['name']?.toString() ?? 'Unnamed branch',
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                height: 1.2,
-                fontWeight: FontWeight.w600)),
-        const SizedBox(height: 2),
-        Text(
-            '${units(numOf(branch['totalStored']))} stored, '
-            '${units(numOf(branch['totalMoveIn']))} received, '
-            '${units(numOf(branch['totalMoveOut']))} sent out',
-            style: const TextStyle(color: _soft, fontSize: 14)),
-        const SizedBox(height: 12),
-        for (final m in top)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Column(children: [
-              Row(children: [
-                Expanded(
-                  child: Text(m['material']?['name']?.toString() ?? 'Unnamed',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          const TextStyle(color: Colors.white, fontSize: 15)),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                    '${units(numOf(m['balance']))} ${m['material']?['unit'] ?? ''}',
-                    style: TextStyle(
-                        color: numOf(m['balance']) < 0
-                            ? AppColors.amber
-                            : Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: kTabular)),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F8F3),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(branch['branch']?['name']?.toString() ?? 'Unnamed branch',
+              style: const TextStyle(
+                  fontSize: 16, height: 1.2, fontWeight: FontWeight.w700)),
+          Text(
+              '${units(numOf(branch['totalStored']))} stored, '
+              '${units(numOf(branch['totalMoveIn']))} received, '
+              '${units(numOf(branch['totalMoveOut']))} sent out',
+              style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
+          if (top.isNotEmpty) const SizedBox(height: 8),
+          for (final m in top)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(children: [
+                Row(children: [
+                  Expanded(
+                    child: Text(m['material']?['name']?.toString() ?? 'Unnamed',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14.5)),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                      '${units(numOf(m['balance']))} ${m['material']?['unit'] ?? ''}',
+                      style: TextStyle(
+                          color: numOf(m['balance']) < 0
+                              ? AppColors.brick
+                              : AppColors.ink,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: kTabular)),
+                ]),
+                const SizedBox(height: 4),
+                FillBar(
+                    height: 6,
+                    fraction: max > 0 ? numOf(m['balance']) / max : 0,
+                    color: const Color(0xFF16A34A),
+                    track: const Color(0xFFDCEBE1)),
               ]),
-              const SizedBox(height: 4),
-              FillBar(
-                  height: 5,
-                  fraction: max > 0 ? numOf(m['balance']) / max : 0,
-                  color: AppColors.leaf,
-                  track: const Color(0xFF1D5239)),
-            ]),
-          ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: onOpenStock,
-          style: TextButton.styleFrom(
-              foregroundColor: AppColors.leaf,
-              padding: const EdgeInsets.symmetric(horizontal: 0)),
-          child: Text(
-              materials.length > top.length
-                  ? 'See all ${materials.length} materials in Material Stock'
-                  : 'Open Material Stock',
-              style:
-                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-        ),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }

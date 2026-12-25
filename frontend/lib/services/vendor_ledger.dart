@@ -1,9 +1,7 @@
-import 'package:flutter/services.dart';
+import 'dart:typed_data';
 import 'package:intl/intl.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import '../constants/company_info.dart';
 import '../widgets/common_widgets.dart' show parseDay;
+import 'report_pdf.dart';
 
 final _money = NumberFormat('#,##,##0.00', 'en_IN');
 
@@ -94,129 +92,108 @@ class VendorLedger {
 final _day = DateFormat('d-MMM-yy');
 String ledgerDay(DateTime d) => _day.format(d);
 
-/// A4 statement in the layout vendors send: letterhead, account, period, and
-/// To/By lines with debit and credit columns.
+/// A4 statement in the same look as every other report: letterhead, the
+/// account's figures, then one line per bill, trip or payment with a running
+/// balance. Positive balances are still to pay the vendor.
 Future<Uint8List> buildVendorLedgerPdf(
-    VendorLedger ledger, DateTime from, DateTime to) async {
-  // The app's own font, so this also works without internet
-  Future<pw.Font> font(int w) async =>
-      pw.Font.ttf(await rootBundle.load('assets/fonts/AnekLatin-$w.ttf'));
-  final theme = pw.ThemeData.withFont(base: await font(400), bold: await font(700));
-  final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold);
-  const line = pw.BorderSide(width: 0.6);
-
-  const widths = [58.0, 24.0, 0.0, 62.0, 62.0, 78.0, 78.0];
-  pw.Widget row(List<String> cells,
-      {pw.TextStyle? style, bool strongName = false, pw.BoxDecoration? box}) {
-    return pw.Container(
-      decoration: box,
-      padding: const pw.EdgeInsets.symmetric(vertical: 3),
-      child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < 7; i++)
-              () {
-                final cell = pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(horizontal: 3),
-                  child: pw.Text(cells[i],
-                      textAlign:
-                          i >= 4 ? pw.TextAlign.right : pw.TextAlign.left,
-                      style: i == 2 && strongName ? bold : style),
-                );
-                return i == 2
-                    ? pw.Expanded(child: cell)
-                    : pw.SizedBox(width: widths[i], child: cell);
-              }(),
-          ]),
-    );
-  }
-
-  String amount(double v) => v == 0 ? '' : money(v);
-  // Rule above the two amount columns only
-  pw.Widget amountRule() => pw.Row(children: [
-        pw.Spacer(),
-        pw.Container(
-            width: 156,
-            decoration: const pw.BoxDecoration(border: pw.Border(top: line))),
-      ]);
-
+    VendorLedger ledger, DateTime from, DateTime to) {
   final v = ledger.vendor;
   final address = (v['address'] ?? '').toString().trim();
   final gst = (v['gstNo'] ?? '').toString().trim();
   final opening = ledger.opening, closing = ledger.closing;
+  String amount(double x) => x == 0 ? '—' : money(x);
+  PdfColor balColor(double b) => b > 0 ? pdfBrick : pdfGreen;
+  String bal(double b) => b == 0 ? '0.00' : money(b.abs());
 
-  final doc = pw.Document(title: 'Statement ${v['name']}');
-  doc.addPage(pw.MultiPage(
-    pageFormat: PdfPageFormat.a4,
-    margin: const pw.EdgeInsets.fromLTRB(36, 36, 36, 32),
-    theme: theme.copyWith(defaultTextStyle: theme.defaultTextStyle.copyWith(fontSize: 10)),
-    maxPages: 500,
-    header: (ctx) => pw.Column(children: [
-      if (ctx.pageNumber == 1) ...[
-        pw.Text(CompanyInfo.name, style: bold.copyWith(fontSize: 15)),
-        // The PDF font has no en dash fallback, so use a plain hyphen
-        pw.Text(CompanyInfo.address.replaceAll('–', '-'),
-            textAlign: pw.TextAlign.center),
-        pw.Text(CompanyInfo.phone),
-        pw.SizedBox(height: 10),
-        pw.Text('${v['name']}', style: bold.copyWith(fontSize: 13)),
-        pw.Text('Ledger Account'),
-        if (address.isNotEmpty)
-          pw.Text(address, textAlign: pw.TextAlign.center),
-        if (gst.isNotEmpty) pw.Text('GSTIN: $gst'),
-        pw.SizedBox(height: 10),
-      ] else
-        pw.Text('${v['name']}', style: bold),
-      pw.Text('${ledgerDay(from)} to ${ledgerDay(to)}'),
-      pw.Align(
-          alignment: pw.Alignment.centerRight,
-          child: pw.Text('Page ${ctx.pageNumber}')),
-      row(['Date', '', 'Particulars', 'Vch Type', 'Vch No.', 'Debit', 'Credit'],
-          style: bold,
-          strongName: true,
-          box: const pw.BoxDecoration(
-              border: pw.Border(top: line, bottom: line))),
-      pw.SizedBox(height: 4),
-    ]),
-    build: (_) => [
-      if (opening != 0)
-        row([
-          ledgerDay(from),
-          opening > 0 ? 'To' : 'By',
-          'Opening Balance',
-          '',
-          '',
-          amount(opening > 0 ? opening : 0),
-          amount(opening < 0 ? -opening : 0),
-        ], style: bold, strongName: true),
-      for (final l in ledger.lines)
-        row([
-          l.first ? ledgerDay(l.date) : '',
-          l.side,
-          l.particulars,
-          l.type,
-          l.number,
-          amount(l.debit),
-          amount(l.credit),
-        ], strongName: true),
-      pw.SizedBox(height: 4),
-      amountRule(),
-      row(['', '', '', '', '', money(ledger.totalDebit), money(ledger.totalCredit)]),
-      if (closing != 0)
-        row([
-          '',
-          closing > 0 ? 'By' : 'To',
-          'Closing Balance',
-          '',
-          '',
-          amount(closing < 0 ? -closing : 0),
-          amount(closing > 0 ? closing : 0),
-        ], strongName: true),
-      amountRule(),
-      row(['', '', '', '', '', money(ledger.grandTotal), money(ledger.grandTotal)],
-          style: bold),
-      amountRule(),
+  final rows = <PdfRow>[];
+  var running = opening;
+  if (opening != 0) {
+    rows.add(PdfRow([
+      ledgerDay(from),
+      opening > 0 ? 'To' : 'By',
+      'Opening Balance',
+      '',
+      '',
+      amount(opening > 0 ? opening : 0),
+      amount(opening < 0 ? -opening : 0),
+      bal(opening),
+    ], colors: {
+      7: balColor(opening)
+    }, strong: true, shaded: true));
+  }
+  for (final l in ledger.lines) {
+    running += l.debit - l.credit;
+    final typeColor = switch (l.type) {
+      'Payment' => pdfGreen,
+      'Journal' => pdfAmber,
+      _ => pdfPurple,
+    };
+    rows.add(PdfRow([
+      l.first ? ledgerDay(l.date) : '',
+      l.side,
+      l.particulars,
+      l.type,
+      l.number,
+      amount(l.debit),
+      amount(l.credit),
+      bal(running),
+    ], colors: {
+      3: typeColor,
+      5: pdfPurple,
+      6: pdfGreen,
+      7: balColor(running),
+    }, bold: const {
+      7
+    }));
+  }
+
+  return buildReportPdf(
+    title: '${v['name']} Ledger',
+    from: from,
+    to: to,
+    filters: [
+      'Ledger Account',
+      if (address.isNotEmpty) address,
+      if (gst.isNotEmpty) 'GSTIN: $gst',
     ],
-  ));
-  return doc.save();
+    figures: [
+      PdfFigure(opening < 0 ? 'Opening (advance)' : 'Opening balance',
+          money(opening.abs())),
+      PdfFigure('Total Debit', money(ledger.totalDebit), color: pdfPurple),
+      PdfFigure('Total Credit', money(ledger.totalCredit), color: pdfGreen),
+      PdfFigure(balanceLabel(closing), money(closing.abs()),
+          color: balColor(closing), strong: true),
+    ],
+    tables: [
+      PdfTable(
+        columns: const [
+          PdfCol('Date', width: 52),
+          PdfCol('', width: 20),
+          PdfCol('Particulars', flex: 2),
+          PdfCol('Vch Type', width: 50),
+          PdfCol('Vch No.', width: 46),
+          PdfCol('Debit', width: 64, numeric: true),
+          PdfCol('Credit', width: 64, numeric: true),
+          PdfCol('Balance', width: 68, numeric: true),
+        ],
+        rows: rows,
+        empty: 'No bills, trips or payments in these dates.',
+        total: PdfRow([
+          'TOTAL',
+          '',
+          '',
+          '',
+          '',
+          money(ledger.totalDebit),
+          money(ledger.totalCredit),
+          bal(closing),
+        ], colors: {
+          5: pdfPurple,
+          6: pdfGreen,
+          7: balColor(closing),
+        }),
+      ),
+    ],
+    note: 'Balance in red is still to pay; in green, paid in advance.',
+  );
 }

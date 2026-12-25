@@ -4,7 +4,13 @@ import 'package:intl/intl.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common_widgets.dart';
 import '../transactions/transport_screen.dart' show transportPlace;
-import 'dashboard_home.dart' show numOf, rupees, units, SectionTitle;
+import 'dashboard_home.dart' show numOf, rupees, units, DashCard;
+
+const _green = Color(0xFF16A34A);
+const _blue = Color(0xFF2563EB);
+const _orange = Color(0xFFF97316);
+const _purple = Color(0xFF7C3AED);
+const _slate = Color(0xFF64748B);
 
 typedef _Cell = String Function(dynamic row);
 
@@ -76,11 +82,11 @@ class WeekLedger extends StatelessWidget {
 
     return [
       _Measure('Received', money(received, _amount), count(received),
-          AppColors.green, received, _amount, paymentCols),
-      _Measure('Paid out', money(paid, _amount), count(paid), AppColors.brick,
+          _green, received, _amount, paymentCols),
+      _Measure('Paid out', money(paid, _amount), count(paid), _blue,
           paid, _amount, paymentCols),
       _Measure('Expenses', money(expenses, _amount), count(expenses),
-          AppColors.brick, expenses, _amount, [
+          _orange, expenses, _amount, [
         _Col('Date', 80, _day),
         _Col('Category', 150, (r) => _s(r['category']), strong: true),
         _Col('Amount', 120, (r) => rupees(_amount(r)), strong: true),
@@ -88,7 +94,7 @@ class WeekLedger extends StatelessWidget {
         _Col('Description', 220, (r) => _s(r['description'])),
       ]),
       _Measure('Transport cost', money(transport, cost), count(transport),
-          AppColors.brick, transport, cost, [
+          _purple, transport, cost, [
         _Col('Date', 80, _day),
         _Col('Vehicle', 130, (r) => _s(r['vehicleNo']), strong: true),
         _Col('Driver', 140, (r) => _s(r['driverName'])),
@@ -104,7 +110,7 @@ class WeekLedger extends StatelessWidget {
               ? "Didn't load"
               : '${moves!.where((r) => r['type'] == 'in').length} in, '
                   '${moves!.where((r) => r['type'] == 'out').length} out',
-          AppColors.green,
+          _slate,
           moves,
           (_) => 1,
           [
@@ -119,43 +125,64 @@ class WeekLedger extends StatelessWidget {
     ];
   }
 
+  static const _icons = {
+    'Received': Icons.check_circle_rounded,
+    'Paid out': Icons.arrow_circle_right_rounded,
+    'Expenses': Icons.layers_rounded,
+    'Transport cost': Icons.local_shipping_rounded,
+    'Stock entries': Icons.list_alt_rounded,
+  };
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final from = DateTime(now.year, now.month, now.day - 6);
     final range =
-        '${DateFormat('d MMM').format(from)} to ${DateFormat('d MMM').format(now)}. Select a figure to see its records.';
+        '${DateFormat('d MMM').format(from)} – ${DateFormat('d MMM yyyy').format(now)}';
     final items = _measures();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SectionTitle('Last 7 days', range),
-      LayoutBuilder(builder: (context, c) {
-        final wide = c.maxWidth >= 720;
-        return Material(
-          color: Colors.white,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: const BorderSide(color: AppColors.line)),
-          child: wide
-              ? IntrinsicHeight(
-                  child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < items.length; i++) ...[
-                          if (i > 0) const VerticalDivider(width: 1),
-                          Expanded(child: _tile(context, items[i], from, true)),
-                        ]
-                      ]),
-                )
-              : Column(children: [
-                  for (var i = 0; i < items.length; i++) ...[
-                    if (i > 0) const Divider(height: 1),
-                    _tile(context, items[i], from, false),
-                  ]
-                ]),
+    return DashCard(
+      icon: Icons.date_range_rounded,
+      title: 'Last 7 Days',
+      subtitle: 'Select a figure to see its records',
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFD5E4DA)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.calendar_month_rounded,
+              size: 16, color: AppColors.green),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(range,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w600)),
+          ),
+        ]),
+      ),
+      child: LayoutBuilder(builder: (context, c) {
+        final wide = c.maxWidth >= 640;
+        if (!wide) {
+          return Column(children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              _tile(context, items[i], from, false),
+            ]
+          ]);
+        }
+        return IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(child: _tile(context, items[i], from, true)),
+            ]
+          ]),
         );
       }),
-    ]);
+    );
   }
 
   Widget _tile(BuildContext context, _Measure m, DateTime from, bool wide) {
@@ -170,44 +197,61 @@ class WeekLedger extends StatelessWidget {
         if (i >= 0 && i < 7) days[i] += m.amount(r);
       } catch (_) {}
     }
+    final icon = Icon(_icons[m.label], size: 26, color: m.color);
     final label = Text(m.label,
-        style: const TextStyle(fontSize: 15, color: AppColors.muted));
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 14, color: AppColors.muted));
     final value = FittedBox(
       fit: BoxFit.scaleDown,
       alignment: wide ? Alignment.centerLeft : Alignment.centerRight,
       child: Text(m.value,
           style: const TextStyle(
-              fontSize: 24,
+              fontSize: 22,
               height: 1.2,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
               fontFeatures: kTabular)),
     );
     final note = Text(m.note,
-        style: const TextStyle(fontSize: 13, color: AppColors.muted));
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12.5, color: AppColors.muted));
 
-    return InkWell(
-      onTap: m.rows == null ? null : () => _openRecords(context, m),
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: wide ? 16 : 12),
-        child: wide
-            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                label,
-                value,
-                note,
-                const SizedBox(height: 14),
-                _DayBars(days: days, color: m.color, height: 40),
-              ])
-            : Row(children: [
-                Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [label, note])),
-                SizedBox(
-                    width: 62,
-                    child: _DayBars(days: days, color: m.color, height: 28)),
-                const SizedBox(width: 14),
-                SizedBox(width: 112, child: value),
-              ]),
+    return Material(
+      color: Color.lerp(m.color, Colors.white, 0.94),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: Color.lerp(m.color, Colors.white, 0.82)!)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: m.rows == null ? null : () => _openRecords(context, m),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: wide
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  icon,
+                  const SizedBox(height: 6),
+                  label,
+                  value,
+                  note,
+                  const Spacer(),
+                  const SizedBox(height: 12),
+                  _DayBars(days: days, color: m.color, height: 40),
+                ])
+              : Row(children: [
+                  icon,
+                  const SizedBox(width: 10),
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [label, note])),
+                  SizedBox(
+                      width: 56,
+                      child: _DayBars(days: days, color: m.color, height: 28)),
+                  const SizedBox(width: 12),
+                  SizedBox(width: 104, child: value),
+                ]),
+        ),
       ),
     );
   }
@@ -336,7 +380,10 @@ class _DayBars extends StatelessWidget {
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 1.5),
                 height: max > 0 && d > 0 ? math.max(3, d / max * height) : 2,
-                color: d > 0 ? color : AppColors.line,
+                decoration: BoxDecoration(
+                  color: d > 0 ? color : const Color(0xFFDDE5E0),
+                  borderRadius: BorderRadius.circular(3),
+                ),
               ),
             ),
         ]),

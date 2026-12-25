@@ -10,7 +10,7 @@ abstract final class AppColors {
   static const ink = Color(0xFF10241A);
   static const muted = Color(0xFF5B6B63);
   static const line = Color(0xFFDCE5DF);
-  static const paper = Color(0xFFF2F6F3);
+  static const paper = Color(0xFFF4F8F5);
   static const brick = Color(0xFFB5432B); // money out, errors
   static const amber = Color(0xFFF2B33D); // needs attention
 }
@@ -23,7 +23,7 @@ const kTabular = [FontFeature.tabularFigures()];
 
 ThemeData buildAppTheme() {
   OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         borderSide: BorderSide(color: c, width: w),
       );
 
@@ -82,7 +82,7 @@ ThemeData buildAppTheme() {
         backgroundColor: AppColors.green,
         foregroundColor: Colors.white,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       ),
     ),
@@ -93,11 +93,13 @@ ThemeData buildAppTheme() {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     ),
     cardTheme: CardThemeData(
-      elevation: 0,
+      elevation: 3,
       color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: const Color(0x330A3D27),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppColors.line),
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE3EEE7)),
       ),
     ),
     dividerTheme: const DividerThemeData(color: AppColors.line, thickness: 1),

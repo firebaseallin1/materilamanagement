@@ -54,7 +54,7 @@ class _Dest {
 }
 
 final _dests = <_Dest>[
-  _Dest(_kAdminOnly, '', 'Dashboard', Icons.dashboard_outlined,
+  _Dest(_kAdminOnly, '', 'Dashboard', Icons.home_rounded,
       () => const SizedBox()),
   _Dest('attendance', 'Operations', 'Attendance', Icons.how_to_reg_outlined,
       () => const AttendanceScreen()),
@@ -86,7 +86,7 @@ final _dests = <_Dest>[
       () => const UserCategoryScreen()),
   _Dest(_kAdminOnly, 'Masters', 'Meas. Types', Icons.square_foot_rounded,
       () => const MeasurementTypeScreen()),
-  _Dest('materials', 'Masters', 'Material', Icons.widgets_outlined,
+  _Dest('materials', 'Masters', 'Material', Icons.view_in_ar_outlined,
       () => const MaterialScreen()),
   _Dest('vendors', 'Masters', 'Vendors', Icons.storefront_outlined,
       () => const VendorScreen()),
@@ -94,27 +94,27 @@ final _dests = <_Dest>[
       Icons.local_shipping_outlined, () => const TransporterScreen()),
   _Dest('employees', 'Masters', 'Employees', Icons.badge_outlined,
       () => const EmployeeScreen()),
-  _Dest('users', 'Masters', 'Users', Icons.people_outline,
+  _Dest('users', 'Masters', 'Users', Icons.groups_outlined,
       () => const UserScreen()),
   _Dest('outstanding', 'Operations', 'Outstanding', Icons.pending_outlined,
       () => const OutstandingScreen(), hidden: true),
   _Dest('reports', 'Reports', 'Mesr vs Payments', Icons.bar_chart_outlined,
       () => const ReportsScreen()),
-  _Dest('villa_report', 'Reports', 'Villa Report', Icons.villa_outlined,
+  _Dest('villa_report', 'Reports', 'Villa Report', Icons.home_outlined,
       () => const VillaReportScreen()),
   _Dest('profit_loss', 'Reports', 'Profit & Loss',
-      Icons.account_balance_outlined, () => const ProfitLossScreen()),
+      Icons.trending_up_rounded, () => const ProfitLossScreen()),
   _Dest('account_report', 'Reports', 'Account Report', Icons.receipt_outlined,
       () => const AccountReportScreen()),
   _Dest('vendor_statement', 'Reports', 'Vendor Statement',
-      Icons.description_outlined, () => const VendorStatementScreen()),
+      Icons.assignment_ind_outlined, () => const VendorStatementScreen()),
   _Dest('transport_statement', 'Reports', 'Transport Statement',
-      Icons.receipt_long_outlined,
+      Icons.local_shipping_outlined,
       () => const VendorStatementScreen(transport: true)),
-  _Dest('expense_report', 'Reports', 'Expense Report', Icons.money_off_rounded,
+  _Dest('expense_report', 'Reports', 'Expense Report', Icons.currency_rupee_rounded,
       () => const ExpenseReportScreen()),
   _Dest('attendance_report', 'Reports', 'Attendance Report',
-      Icons.fact_check_outlined, () => const AttendanceReportScreen()),
+      Icons.event_available_outlined, () => const AttendanceReportScreen()),
 ];
 
 /// App shell: navigation plus the selected screen.
@@ -162,14 +162,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       drawer: wide
           ? null
           : Drawer(
-              width: 280,
-              backgroundColor: AppColors.forest,
+              width: 300,
+              backgroundColor: _navBottom,
               shape: const RoundedRectangleBorder(),
               child: nav,
             ),
       body: wide
           ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Container(width: 232, color: AppColors.forest, child: nav),
+              SizedBox(width: 272, child: nav),
               Expanded(child: _content()),
             ])
           : _content(),
@@ -230,13 +230,24 @@ class _NoAccess extends StatelessWidget {
 
 // ─── Navigation ──────────────────────────────────────────────────────────────
 
+const _navTop = Color(0xFF0B3F24);
+const _navBottom = Color(0xFF05220F);
+const _navLeaf = Color(0xFF4ADE80);
+const _navTile = Color(0xFF14532D);
+
 class _NavPanel extends StatelessWidget {
   final _Dest? selected;
   final ValueChanged<_Dest> onSelect;
   const _NavPanel({required this.selected, required this.onSelect});
 
-  static const _itemH = 42.0;
-  static const _sectionH = 40.0;
+  static const _itemH = 50.0;
+  static const _sectionH = 46.0;
+
+  static const _sectionIcons = {
+    'Operations': Icons.work_outline_rounded,
+    'Masters': Icons.dataset_outlined,
+    'Reports': Icons.bar_chart_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -260,92 +271,97 @@ class _NavPanel extends StatelessWidget {
       }
     }
 
-    return SafeArea(
-      child: Column(children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 22, 16, 18),
-          child: Row(children: [
-            LogoMark(size: 38, onDark: true),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text(CompanyInfo.name,
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700)),
-            ),
-          ]),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_navTop, _navBottom],
         ),
-        Expanded(
-          child: Material(
-            type: MaterialType.transparency,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-              child: Stack(children: [
-                // One highlight that travels to the chosen screen
-                if (selectedY != null)
-                  AnimatedPositioned(
-                    duration: reduceMotion(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 280),
-                    curve: Curves.easeOutCubic,
-                    top: selectedY,
-                    left: 0,
-                    right: 0,
-                    height: _itemH,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.green,
-                        borderRadius: BorderRadius.circular(8),
+      ),
+      child: CustomPaint(
+        painter: const _SwooshPainter(),
+        child: SafeArea(
+          child: Column(children: [
+            const _Brand(),
+            Expanded(
+              child: Material(
+                type: MaterialType.transparency,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 14, 14),
+                  child: Stack(children: [
+                    // One highlight that travels to the chosen screen
+                    if (selectedY != null)
+                      AnimatedPositioned(
+                        duration: reduceMotion(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        top: selectedY + 3,
+                        left: 0,
+                        right: 0,
+                        height: _itemH - 6,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [
+                              Color(0xFF22A04B),
+                              Color(0xFF13843A),
+                            ]),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: _navLeaf.withValues(alpha: 0.75),
+                                width: 1.2),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: _navLeaf.withValues(alpha: 0.25),
+                                  blurRadius: 14),
+                            ],
+                          ),
+                          // Bright edge on the left, as in the logo's road
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              width: 5,
+                              margin: const EdgeInsets.symmetric(vertical: 2),
+                              decoration: const BoxDecoration(
+                                color: _navLeaf,
+                                borderRadius: BorderRadius.horizontal(
+                                    left: Radius.circular(10)),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                Column(children: rows),
-              ]),
-            ),
-          ),
-        ),
-        Container(
-          decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFF1D5239)))),
-          padding: const EdgeInsets.fromLTRB(18, 10, 8, 10),
-          child: Row(children: [
-            const UserAvatar(radius: 16),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(auth.userName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500)),
-                  Text(auth.userRole,
-                      style: const TextStyle(color: _dim, fontSize: 12)),
-                ],
+                    Column(children: rows),
+                  ]),
+                ),
               ),
             ),
-            IconButton(
-              tooltip: 'Log out',
-              onPressed: auth.logout,
-              icon: const Icon(Icons.logout_rounded, color: _dim, size: 19),
-            ),
+            _NavUser(auth: auth),
           ]),
         ),
-      ]),
+      ),
     );
   }
 
-  static const _dim = Color(0xFFA9CDBA);
-
-  Widget _section(String label) => Container(
+  Widget _section(String label) => SizedBox(
         height: _sectionH,
-        alignment: Alignment.bottomLeft,
-        padding: const EdgeInsets.fromLTRB(10, 0, 0, 6),
-        child: Text(label, style: const TextStyle(color: _dim, fontSize: 13)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 14, 0, 6),
+          child: Row(children: [
+            Icon(_sectionIcons[label], size: 20, color: _navLeaf),
+            const SizedBox(width: 8),
+            Text(label,
+                style: const TextStyle(
+                    color: _navLeaf,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700)),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Container(
+                    height: 1, color: _navLeaf.withValues(alpha: 0.45))),
+          ]),
+        ),
       );
 
   Widget _item(_Dest d) {
@@ -355,26 +371,185 @@ class _NavPanel extends StatelessWidget {
       button: true,
       child: InkWell(
         onTap: () => onSelect(d),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         hoverColor: Colors.white.withValues(alpha: 0.06),
         child: SizedBox(
           height: _itemH,
           child: Row(children: [
             const SizedBox(width: 12),
-            Icon(d.icon, size: 19, color: active ? Colors.white : _dim),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: active
+                    ? Colors.white.withValues(alpha: 0.16)
+                    : _navTile.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                    color: Colors.white.withValues(alpha: active ? 0.2 : 0.06)),
+              ),
+              child: Icon(d.icon, size: 19, color: Colors.white),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(d.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: active ? Colors.white : const Color(0xFFE0EEE6),
+                      color: Colors.white,
                       fontSize: 15,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w400)),
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
             ),
+            Icon(Icons.chevron_right_rounded,
+                size: 20,
+                color: Colors.white.withValues(alpha: active ? 1 : 0.7)),
+            const SizedBox(width: 8),
           ]),
         ),
       ),
     );
   }
+}
+
+class _Brand extends StatelessWidget {
+  const _Brand();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 24, 14, 20),
+        child: Row(children: [
+          const LogoMark(size: 46, onDark: true),
+          Container(
+            width: 1.4,
+            height: 40,
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            color: Colors.white.withValues(alpha: 0.55),
+          ),
+          const Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(CompanyInfo.name,
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            height: 1.1,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                  SizedBox(height: 2),
+                  Text('Construction & Business Solutions',
+                      maxLines: 2,
+                      style: TextStyle(
+                          color: Color(0xFFDCEFE3),
+                          fontSize: 11.5,
+                          height: 1.2)),
+                ]),
+          ),
+        ]),
+      );
+}
+
+/// The signed-in person, with log out behind the arrow.
+class _NavUser extends StatelessWidget {
+  final AuthService auth;
+  const _NavUser({required this.auth});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+            border: Border(
+                top: BorderSide(color: _navLeaf.withValues(alpha: 0.35)))),
+        child: PopupMenuButton<String>(
+          tooltip: 'Account',
+          offset: const Offset(0, -70),
+          onSelected: (v) {
+            if (v == 'logout') auth.logout();
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: 'logout',
+              child: Row(children: [
+                Icon(Icons.logout_rounded, size: 18, color: AppColors.brick),
+                SizedBox(width: 10),
+                Text('Log out'),
+              ]),
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 14, 14),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: _navLeaf, width: 2)),
+                child: const UserAvatar(radius: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(auth.userName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700)),
+                    Text(auth.userRole,
+                        style: const TextStyle(color: _navLeaf, fontSize: 13)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.keyboard_arrow_down_rounded,
+                  color: Colors.white, size: 24),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Soft bright-green curves in the corners of the menu.
+class _SwooshPainter extends CustomPainter {
+  const _SwooshPainter();
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final glow = Paint()
+      ..shader = LinearGradient(colors: [
+        _navLeaf.withValues(alpha: 0.0),
+        _navLeaf.withValues(alpha: 0.28),
+      ]).createShader(Rect.fromLTWH(0, 0, s.width, 120));
+    canvas.drawPath(
+        Path()
+          ..moveTo(0, 70)
+          ..quadraticBezierTo(s.width * 0.35, 0, s.width * 0.75, 0)
+          ..lineTo(s.width * 0.9, 0)
+          ..quadraticBezierTo(s.width * 0.4, 14, 0, 96)
+          ..close(),
+        glow);
+    canvas.drawPath(
+        Path()
+          ..moveTo(s.width, 30)
+          ..quadraticBezierTo(s.width * 0.8, 70, s.width * 0.55, 80)
+          ..quadraticBezierTo(s.width * 0.85, 80, s.width, 58)
+          ..close(),
+        Paint()..color = _navLeaf.withValues(alpha: 0.16));
+    final b = s.height;
+    canvas.drawPath(
+        Path()
+          ..moveTo(s.width, b - 150)
+          ..quadraticBezierTo(s.width * 0.75, b - 40, s.width * 0.3, b)
+          ..lineTo(s.width, b)
+          ..close(),
+        Paint()..color = _navLeaf.withValues(alpha: 0.10));
+  }
+
+  @override
+  bool shouldRepaint(_SwooshPainter old) => false;
 }

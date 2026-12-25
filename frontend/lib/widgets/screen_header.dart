@@ -33,13 +33,13 @@ class ScreenHeader extends StatelessWidget {
         children: [
           Text(title,
               style: TextStyle(
-                  fontSize: isWide ? 26 : 22,
+                  fontSize: isWide ? 28 : 23,
                   height: 1.15,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                   color: AppColors.ink)),
           const SizedBox(height: 2),
           Text(subtitle,
-              style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+              style: const TextStyle(fontSize: 14, color: AppColors.muted)),
         ],
       );
       final search = onSearchChanged == null
@@ -49,8 +49,12 @@ class ScreenHeader extends StatelessWidget {
       return Container(
         width: double.infinity,
         decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(bottom: BorderSide(color: AppColors.line)),
+          gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Colors.white, Color(0xFFEFF8F2)],
+          ),
+          border: Border(bottom: BorderSide(color: Color(0xFFE3EEE7))),
         ),
         padding: EdgeInsets.fromLTRB(
             isWide ? 28 : 16, isWide ? 18 : 14, isWide ? 28 : 16, 14),
@@ -58,7 +62,7 @@ class ScreenHeader extends StatelessWidget {
             ? Row(children: [
                 Expanded(child: heading),
                 if (search != null) ...[
-                  SizedBox(width: 230, child: search),
+                  SizedBox(width: 280, child: search),
                   const SizedBox(width: 10),
                 ],
                 if (onAdd != null) ...[
@@ -67,7 +71,7 @@ class ScreenHeader extends StatelessWidget {
                 ],
                 if (onRefresh != null) RefreshButton(onTap: onRefresh!),
                 const SizedBox(width: 8),
-                const UserMenu(),
+                const UserMenu(radius: 19, showArrow: true),
               ])
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,23 +105,30 @@ class _SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(24),
         borderSide: BorderSide(color: c, width: w));
-    return SizedBox(
-      height: 40,
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x140A3D27), blurRadius: 14, offset: Offset(0, 4)),
+        ],
+      ),
       child: TextField(
         onChanged: onChanged,
         textInputAction: TextInputAction.search,
         style: const TextStyle(fontSize: 14),
         decoration: InputDecoration(
-          hintText: hint ?? 'Search...',
+          hintText: hint ?? 'Search here...',
           hintStyle: const TextStyle(fontSize: 14, color: AppColors.muted),
           prefixIcon:
-              const Icon(Icons.search, size: 18, color: AppColors.muted),
+              const Icon(Icons.search_rounded, size: 21, color: AppColors.ink),
           filled: true,
-          fillColor: AppColors.paper,
-          contentPadding: const EdgeInsets.symmetric(vertical: 8),
-          enabledBorder: border(Colors.transparent),
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          enabledBorder: border(const Color(0xFFE3EEE7)),
           focusedBorder: border(AppColors.green, 2),
         ),
       ),
@@ -193,7 +204,10 @@ class _RefreshButtonState extends State<RefreshButton>
 /// Avatar that opens the signed-in user's menu.
 class UserMenu extends StatelessWidget {
   final double radius;
-  const UserMenu({super.key, this.radius = 17});
+
+  /// Shows a small down arrow beside the avatar.
+  final bool showArrow;
+  const UserMenu({super.key, this.radius = 17, this.showArrow = false});
 
   @override
   Widget build(BuildContext context) {
@@ -225,7 +239,12 @@ class UserMenu extends StatelessWidget {
       },
       child: Padding(
         padding: const EdgeInsets.all(4),
-        child: UserAvatar(radius: radius),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          UserAvatar(radius: radius),
+          if (showArrow)
+            const Icon(Icons.keyboard_arrow_down_rounded,
+                size: 22, color: AppColors.ink),
+        ]),
       ),
     );
   }

@@ -10,7 +10,7 @@ import '../../widgets/screen_header.dart';
 /// One line of the ledger: a measurement (DC) billed, or a payment.
 class _Entry {
   final DateTime date;
-  final String kind; // Measurement, Received, Paid
+  final String kind; // Measurement or Received
   final String dcNo, particulars, mode;
   final double debit, credit;
   double balance = 0;
@@ -99,17 +99,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
           _n(m['totalAmount']),
           0));
     }
-    for (final p in _payments) {
-      final out = p['type'] == 'paid';
-      final amt = _n(p['amount']);
+    // Only money received; payments made out are not part of this ledger
+    for (final p in _payments.where((p) => p['type'] != 'paid')) {
       list.add(_Entry(
           p['date'] == null ? _from : parseDay('${p['date']}'),
-          out ? 'Paid' : 'Received',
+          'Received',
           '',
           '${p['partyName'] ?? 'Payment'}',
           '${p['paymentMode'] ?? ''}'.toUpperCase(),
-          out ? amt : 0,
-          out ? 0 : amt));
+          0,
+          _n(p['amount'])));
     }
     list.sort((a, b) => a.date.compareTo(b.date));
     final q = _search.trim().toLowerCase();
@@ -153,7 +152,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     try {
       await printReportPdf(
         buildReportPdf(
-          title: 'Measurements vs Payments',
+          title: 'Measurement vs Payment Ledger',
           from: _from,
           to: _to,
           filters: [
@@ -161,54 +160,77 @@ class _ReportsScreenState extends State<ReportsScreen> {
             if (_search.trim().isNotEmpty) 'Search: "${_search.trim()}"',
           ],
           figures: [
-            PdfFigure('Billed (${_measurements.length} DCs)', rupees(_billed)),
-            PdfFigure('Received', rupees(_received), color: pdfGreen),
-            PdfFigure(due >= 0 ? 'Still to receive' : 'Received in advance',
-                rupees(due.abs()),
-                color: due > 0 ? pdfBrick : pdfGreen, strong: true),
+            PdfFigure('Total Debit (Measurements)', rupees(_billed),
+                color: pdfPurple),
+            PdfFigure('Total Credit (Received)', rupees(_received),
+                color: pdfGreen),
+            PdfFigure(due >= 0 ? 'Outstanding' : 'Advance', rupees(due.abs()),
+                color: due > 0 ? pdfBrick : pdfGreen),
           ],
           tables: [
             PdfTable(
-              caption:
-                  '${plural(entries.length, 'entry', 'entries')}, oldest first',
               columns: const [
-                PdfCol('Date', width: 50),
-                PdfCol('Type', width: 62),
-                PdfCol('DC No.', width: 58),
-                PdfCol('Particulars', flex: 2),
-                PdfCol('Debit (₹)', width: 70, numeric: true),
-                PdfCol('Credit (₹)', width: 70, numeric: true),
-                PdfCol('Balance (₹)', width: 80, numeric: true),
+                PdfCol('Date', width: 52),
+                PdfCol('DC No', width: 62),
+                PdfCol('Description', flex: 2),
+                PdfCol('Type', width: 32),
+                PdfCol('Debit', width: 70, numeric: true),
+                PdfCol('Credit', width: 70, numeric: true),
+                PdfCol('Balance', width: 76, numeric: true),
               ],
               rows: [
                 for (final e in entries)
-                  PdfRow([
-                    _day.format(e.date),
-                    e.kind,
-                    e.dcNo,
-                    e.mode.isEmpty
-                        ? e.particulars
-                        : '${e.particulars} (${e.mode})',
-                    amountOrDash(e.debit),
-                    amountOrDash(e.credit),
-                    _bal(e.balance),
-                  ], colors: {
-                    5: pdfGreen,
-                  }),
+                  () {
+                    final dc = e.kind == 'Measurement';
+                    final type = dc
+                        ? 'DC'
+                        : e.kind == 'Received'
+                            ? 'RCV'
+                            : 'PAY';
+                    final typeColor = dc
+                        ? pdfPurple
+                        : e.kind == 'Received'
+                            ? pdfGreen
+                            : pdfBrick;
+                    return PdfRow([
+                      DateFormat('d MMM').format(e.date),
+                      e.dcNo.isEmpty ? '—' : e.dcNo,
+                      e.mode.isEmpty
+                          ? e.particulars
+                          : '${e.particulars} (${e.mode})',
+                      type,
+                      amountOrDash(e.debit),
+                      amountOrDash(e.credit),
+                      amountOrDash(e.balance.abs()),
+                    ], colors: {
+                      if (dc) 1: pdfPurple,
+                      3: typeColor,
+                      4: pdfPurple,
+                      5: pdfGreen,
+                      6: e.balance > 0 ? pdfBrick : pdfGreen,
+                    }, bold: {
+                      if (dc) 1,
+                      6,
+                    });
+                  }(),
               ],
               total: PdfRow([
+                'TOTAL',
                 '',
                 '',
                 '',
-                'Total',
                 amountOrDash(td),
                 amountOrDash(tc),
-                _bal(td - tc),
-              ]),
+                amountOrDash((td - tc).abs()),
+              ], colors: {
+                4: pdfPurple,
+                5: pdfGreen,
+                6: td - tc > 0 ? pdfBrick : pdfGreen,
+              }),
             ),
           ],
-          note: 'Debit: measurements billed and payments made. Credit: '
-              'payments received. Dr: still to receive.',
+          note: 'Balance in red is still to receive; in green, received in '
+              'advance.',
         ),
         name: 'Measurements_vs_Payments_${fileDay(_from)}_${fileDay(_to)}',
       );
@@ -342,7 +364,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ],
                       bottom: const [
                         Text(
-                            'Debit: measurements billed and payments made. '
+                            'Debit: measurements billed. '
                             'Credit: payments received. Dr: still to receive.',
                             style: TextStyle(
                                 fontSize: 13, color: AppColors.muted)),
