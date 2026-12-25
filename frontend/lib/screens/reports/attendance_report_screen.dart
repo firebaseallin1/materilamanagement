@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/report_kit.dart';
 import '../../widgets/screen_header.dart';
+import '../transactions/payment_screen.dart' show splitLabourPayment;
 
 const _atBorder = AppColors.line;
 const _paidColor = AppColors.green;
@@ -140,17 +141,52 @@ class _AttReportViewState extends State<_AttReportView> {
       final dp = dateStr.substring(0, 10);
       return dp.compareTo(fromStr) >= 0 && dp.compareTo(toStr) <= 0;
     }).toList();
+    _payments = List.from(results[1]['data'] ?? []).where((p) {
+      final cat = p['category'];
+      if (cat == 'labor') return true;
+      return (cat == null || cat == 'other') && p['employee'] != null;
+    }).toList();
+    // Older combined payments did not save who was paid: load the
+    // attendance of their weeks so each can be matched to its employees
+    final payAtt = await _loadUnlinkedAttendance();
+    if (!mounted) return;
     setState(() {
       _items = filtered;
-      _payments = List.from(results[1]['data'] ?? []).where((p) {
-        final cat = p['category'];
-        if (cat == 'labor') return true;
-        return (cat == null || cat == 'other') && p['employee'] != null;
-      }).toList();
+      _payAttendance = payAtt;
       _summary = List.from(results[2]['data'] ?? []);
       _ledger = ledger;
       _loading = false;
     });
+  }
+
+  /// Attendance covering the periods of combined payments with no shares.
+  List _payAttendance = [];
+
+  static bool _unlinked(Map p) =>
+      p['employee'] == null &&
+      (p['employees'] as List? ?? const []).isEmpty &&
+      p['periodFrom'] != null &&
+      p['periodTo'] != null;
+
+  Future<List> _loadUnlinkedAttendance() async {
+    DateTime? lo, hi;
+    for (final p in _periodPayments) {
+      if (!_unlinked(p as Map)) continue;
+      final a = DateTime.tryParse('${p['periodFrom']}')?.toLocal();
+      final b = DateTime.tryParse('${p['periodTo']}')?.toLocal();
+      if (a == null || b == null) continue;
+      if (lo == null || a.isBefore(lo)) lo = a;
+      if (hi == null || b.isAfter(hi)) hi = b;
+    }
+    if (lo == null || hi == null) return const [];
+    final f = DateFormat('yyyy-MM-dd');
+    final res = await ApiService.get('/attendance', params: {
+      'from': f.format(lo),
+      'to': '${f.format(hi)}T23:59:59',
+      'limit': '5000',
+      if (_branchId != null) 'branch': _branchId!,
+    });
+    return List.from(res['data'] ?? []);
   }
 
   // ── Summaries ─────────────────────────────────────────────────────────────
@@ -369,7 +405,8 @@ class _AttReportViewState extends State<_AttReportView> {
               ),
             ],
             note: 'Wages are 8 hours a day present plus overtime hours, '
-                'at each day\'s hourly rate.',
+                'at each day\'s hourly rate.'
+                '${_unassignedPaid > 0 ? ' ${rupees(_unassignedPaid)} paid out is not in Credit: the payment does not say which employee it paid.' : ''}',
           ),
           name: 'Attendance_Report_${fileDay(_from)}_${fileDay(_to)}',
         );
@@ -413,20 +450,82 @@ class _AttReportViewState extends State<_AttReportView> {
     return map;
   }
 
-  /// Who a payment paid and how much each got. Combined payments saved
-  /// before shares were recorded have no employees, so they give nothing.
-  static List<(String, double)> _paymentShares(Map p) {
+  /// Who a payment paid and how much each got. A combined payment saved
+  /// without shares is split by what each employee earned in its period.
+  List<(String, double)> _paymentShares(Map p) {
     String? idOf(dynamic e) =>
         (e is Map ? e['_id'] : e)?.toString();
+    final amount = ((p['amount'] ?? 0) as num).toDouble();
     final one = idOf(p['employee']);
-    if (one != null && one.isNotEmpty) {
-      return [(one, ((p['amount'] ?? 0) as num).toDouble())];
-    }
-    return [
+    if (one != null && one.isNotEmpty) return [(one, amount)];
+    final saved = [
       for (final s in (p['employees'] as List? ?? const []))
         if (s is Map && idOf(s['employee']) != null)
           (idOf(s['employee'])!, ((s['amount'] ?? 0) as num).toDouble()),
     ];
+    if (saved.isNotEmpty) return saved;
+    return _estimatedShares(p, amount);
+  }
+
+  /// Finds who an older combined payment paid. The payment saved how many
+  /// employees it covered, their total days and their total earnings; it is
+  /// given to employees only when exactly one group of them in its period
+  /// matches all three. Otherwise it stays unassigned rather than guessed.
+  List<(String, double)> _estimatedShares(Map p, double amount) {
+    String? localDay(dynamic iso) {
+      if (iso is! String || iso.isEmpty) return null;
+      final d = DateTime.tryParse(iso)?.toLocal();
+      return d == null ? null : DateFormat('yyyy-MM-dd').format(d);
+    }
+
+    final from = localDay(p['periodFrom']);
+    final to = localDay(p['periodTo']);
+    final count = int.tryParse(RegExp(r'\((\d+) employee')
+            .firstMatch('${p['partyName'] ?? ''}')
+            ?.group(1) ??
+        '');
+    final target = ((p['earnings'] ?? 0) as num).toDouble();
+    final days = ((p['presentDays'] ?? 0) as num).toInt();
+    if (from == null || to == null || count == null || count < 1) {
+      return const [];
+    }
+    if (amount <= 0 || target <= 0) return const [];
+
+    final earned = <String, double>{};
+    final worked = <String, int>{};
+    for (final a in _payAttendance) {
+      final day = '${a['date'] ?? ''}';
+      if (day.length < 10) continue;
+      final d = day.substring(0, 10);
+      if (d.compareTo(from) < 0 || d.compareTo(to) > 0) continue;
+      final id = '${(a['employee'] is Map ? a['employee']['_id'] : null) ?? ''}';
+      if (id.isEmpty) continue;
+      earned[id] = (earned[id] ?? 0) + _earn(a as Map);
+      if (a['isPresent'] == true) worked[id] = (worked[id] ?? 0) + 1;
+    }
+    final ids = earned.keys.where((id) => earned[id]! > 0).toList();
+    final group = matchPaidGroup(
+        [for (final id in ids) (earned[id]!, worked[id] ?? 0)],
+        count: count,
+        earnings: target,
+        days: days);
+    if (group == null) return const [];
+    final shares = splitLabourPayment(
+        amount, [for (final i in group) earned[ids[i]]!]);
+    return [for (var j = 0; j < group.length; j++) (ids[group[j]], shares[j])];
+  }
+
+  /// Combined payments in these dates that could not be given to anyone.
+  double get _unassignedPaid {
+    var total = 0.0;
+    for (final p in _periodPayments) {
+      final m = p as Map;
+      if (m['employee'] != null) continue;
+      if (_paymentShares(m).isEmpty) {
+        total += ((m['amount'] ?? 0) as num).toDouble();
+      }
+    }
+    return total;
   }
 
   /// Grand total paid out — sum of ALL outgoing labour payments in the period
@@ -687,6 +786,7 @@ class _AttReportViewState extends State<_AttReportView> {
     final paidSum = [
       for (final id in summary.keys) empPaid[id] ?? 0.0
     ].fold(0.0, (a, b) => a + b);
+    final unassigned = _unassignedPaid;
     final credit = !_loading && _userMode && _ledger != null
         ? _userCreditCard(_ledger!)
         : null;
@@ -792,6 +892,7 @@ class _AttReportViewState extends State<_AttReportView> {
                     title: 'By employee',
                     caption: admin
                         ? '${plural(summary.length, 'employee')}. Debit is wages earned, credit is wages paid'
+                            '${unassigned > 0 ? '. ${rupees(unassigned)} paid out is not in Credit: the payment does not say which employee it paid' : ''}'
                         : plural(summary.length, 'employee'),
                     labelKey: !admin,
                     keyCol: admin ? 6 : 1,
@@ -1251,4 +1352,43 @@ class _AttReportViewState extends State<_AttReportView> {
       _load();
     }
   }
+}
+
+/// Finds the one group of [count] employees whose earnings add up to
+/// [earnings] (within ₹1) and whose present days add up to [days].
+/// Each candidate is (earnings, days). Returns their positions, or null
+/// when no group matches, or more than one does, so nothing is guessed.
+List<int>? matchPaidGroup(
+  List<(double, int)> candidates, {
+  required int count,
+  required double earnings,
+  required int days,
+}) {
+  final n = candidates.length;
+  if (count < 1 || count > n) return null;
+  List<int>? found;
+  var matches = 0;
+  var steps = 0;
+  final pick = <int>[];
+
+  void search(int start, double sum, int d) {
+    if (matches > 1 || ++steps > 200000) return;
+    if (pick.length == count) {
+      if ((sum - earnings).abs() <= 1 && (days <= 0 || d == days)) {
+        matches++;
+        found = List.of(pick);
+      }
+      return;
+    }
+    for (var i = start; i <= n - (count - pick.length); i++) {
+      final s = sum + candidates[i].$1;
+      if (s > earnings + 1) continue;
+      pick.add(i);
+      search(i + 1, s, d + candidates[i].$2);
+      pick.removeLast();
+    }
+  }
+
+  search(0, 0, 0);
+  return matches == 1 && steps <= 200000 ? found : null;
 }
