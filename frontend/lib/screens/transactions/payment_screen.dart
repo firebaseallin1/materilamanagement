@@ -2249,7 +2249,7 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
         'category': 'labor',
         'type': 'paid',
         if (_branchId != null) 'branch': _branchId!,
-        'limit': '50',
+        'limit': '200',
       }),
     ]);
     if (!mounted) return;
@@ -2286,7 +2286,9 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
     // for the 16–22 May period) is still treated as a previous-week payment.
     final prevPayments = (results[1]['data'] as List? ?? [])
         .where((p) {
-          final periodEnd = (p['periodTo'] as String?) ?? (p['date'] as String?);
+          // Only weekly labour payments carry the outstanding forward;
+          // a single employee paid from Outstanding has no period
+          final periodEnd = p['periodTo'] as String?;
           if (periodEnd == null) return false;
           final d = DateTime.parse(periodEnd);
           return DateTime(d.year, d.month, d.day).isBefore(_laborFrom);
@@ -2465,6 +2467,11 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
           (_laborPrevWeekOutstanding + _laborTotalEarnings - totalPayable)
               .clamp(0.0, double.infinity)
               .toStringAsFixed(2));
+      // Each employee's share of the amount paid, by what they earned
+      final shares = splitLabourPayment(
+        totalPayable,
+        [for (final e in selected) ((e['earnings'] ?? 0) as num).toDouble()],
+      );
       final body = <String, dynamic>{
         'branch': _branchId ??
             (selected.first['branch'] is Map
@@ -2487,6 +2494,17 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
         'previousOutstanding':
             double.parse(_laborPrevWeekOutstanding.toStringAsFixed(2)),
         'thisWeekOutstanding': thisWeekOutstanding,
+        'employees': [
+          for (var i = 0; i < selected.length; i++)
+            {
+              'employee': selected[i]['_id'].toString(),
+              'earnings': double.parse(
+                  ((selected[i]['earnings'] ?? 0) as num)
+                      .toDouble()
+                      .toStringAsFixed(2)),
+              'amount': shares[i],
+            },
+        ],
       };
       final res = await ApiService.post('/payments', body);
       if (mounted) {
@@ -4947,4 +4965,26 @@ class _PaymentFormPanelState extends State<PaymentFormPanel> {
       ),
     );
   }
+}
+
+/// Splits [total] across employees in proportion to what each earned,
+/// rounded to paise, with the last share taking the rounding difference.
+/// When nobody earned anything the total is shared equally.
+List<double> splitLabourPayment(double total, List<double> earnings) {
+  final n = earnings.length;
+  if (n == 0) return const [];
+  final sum = earnings.fold(0.0, (a, b) => a + (b > 0 ? b : 0));
+  final shares = <double>[];
+  var given = 0.0;
+  for (var i = 0; i < n; i++) {
+    if (i == n - 1) {
+      shares.add(double.parse((total - given).toStringAsFixed(2)));
+      break;
+    }
+    final w = sum > 0 ? (earnings[i] > 0 ? earnings[i] : 0) / sum : 1 / n;
+    final s = double.parse((total * w).toStringAsFixed(2));
+    shares.add(s);
+    given += s;
+  }
+  return shares;
 }

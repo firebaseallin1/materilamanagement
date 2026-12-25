@@ -543,6 +543,8 @@ class _PayFormPanelState extends State<_PayFormPanel> {
       'paymentMode': _paymentMode,
       'date': _date.toIso8601String(),
       'type': 'paid',
+      // Wages paid to one employee: shown in the Attendance Report
+      'category': 'labor',
       'referenceNo': _referenceCtrl.text.trim(),
       'description': _remarksCtrl.text.trim(),
     };

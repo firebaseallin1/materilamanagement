@@ -12,6 +12,7 @@ import '../../widgets/screen_header.dart';
 
 const _atBorder = AppColors.line;
 const _paidColor = AppColors.green;
+const _debitColor = Color(0xFF7C3AED);
 
 class AttendanceReportScreen extends StatelessWidget {
   const AttendanceReportScreen({super.key});
@@ -90,8 +91,9 @@ class _AttReportViewState extends State<_AttReportView> {
     // Fetch all labour payments without date filter; period-based filtering
     // is done client-side in _periodPayments so that payments recorded after
     // the period end (e.g. paying last week's wages today) are still captured.
+    // Wages paid: labour payments, plus older payments from Outstanding
+    // that named an employee but were saved without a category
     final payParams = <String, String>{
-      'category': 'labor',
       'type': 'paid',
       'limit': '5000',
     };
@@ -140,7 +142,11 @@ class _AttReportViewState extends State<_AttReportView> {
     }).toList();
     setState(() {
       _items = filtered;
-      _payments = List.from(results[1]['data'] ?? []);
+      _payments = List.from(results[1]['data'] ?? []).where((p) {
+        final cat = p['category'];
+        if (cat == 'labor') return true;
+        return (cat == null || cat == 'other') && p['employee'] != null;
+      }).toList();
       _summary = List.from(results[2]['data'] ?? []);
       _ledger = ledger;
       _loading = false;
@@ -258,6 +264,12 @@ class _AttReportViewState extends State<_AttReportView> {
   Future<void> _generatePdf() => _run(() async {
         final summary = _empSummary;
         final detail = _sortedItems;
+        final empPaid = _empPayments;
+        var paidSum = 0.0;
+        for (final id in summary.keys) {
+          paidSum += empPaid[id] ?? 0.0;
+        }
+        final balSum = _totalEarnings - paidSum;
         await printReportPdf(
           buildReportPdf(
             title: 'Attendance Report',
@@ -268,35 +280,62 @@ class _AttReportViewState extends State<_AttReportView> {
               PdfFigure('Days present', '$_totalPresent', color: pdfGreen),
               PdfFigure('Days absent', '$_totalAbsent', color: pdfBrick),
               PdfFigure('Overtime', '${_totalOt.toStringAsFixed(1)} hrs'),
-              PdfFigure('Wages earned', rupees(_totalEarnings), strong: true),
+              PdfFigure('Total Debit (Wages)', rupees(_totalEarnings),
+                  color: pdfPurple),
+              PdfFigure('Total Credit (Paid)', rupees(paidSum),
+                  color: pdfGreen),
+              PdfFigure(balSum > 0 ? 'Still to pay' : 'Paid ahead',
+                  rupees(balSum.abs()),
+                  color: balSum > 0 ? pdfBrick : pdfGreen, strong: true),
             ],
             tables: [
               PdfTable(
                 title: 'By employee',
                 columns: const [
                   PdfCol('Employee', flex: 3),
-                  PdfCol('Present', width: 52, numeric: true),
-                  PdfCol('Absent', width: 52, numeric: true),
-                  PdfCol('OT hrs', width: 52, numeric: true),
-                  PdfCol('Wages (₹)', width: 90, numeric: true),
+                  PdfCol('Present', width: 44, numeric: true),
+                  PdfCol('Absent', width: 44, numeric: true),
+                  PdfCol('OT hrs', width: 44, numeric: true),
+                  PdfCol('Debit', width: 72, numeric: true),
+                  PdfCol('Credit', width: 72, numeric: true),
+                  PdfCol('Balance', width: 76, numeric: true),
                 ],
                 rows: [
-                  for (final s in summary.values)
-                    PdfRow([
-                      _empLabel(s),
-                      '${s['presentDays']}',
-                      '${s['absentDays']}',
-                      (s['otHours'] as double).toStringAsFixed(1),
-                      amountOrDash(s['earnings'] as double),
-                    ]),
+                  for (final e in summary.entries)
+                    () {
+                      final s = e.value;
+                      final dr = s['earnings'] as double;
+                      final cr = empPaid[e.key] ?? 0.0;
+                      final bal = dr - cr;
+                      return PdfRow([
+                        _empLabel(s),
+                        '${s['presentDays']}',
+                        '${s['absentDays']}',
+                        (s['otHours'] as double).toStringAsFixed(1),
+                        amountOrDash(dr),
+                        amountOrDash(cr),
+                        amountOrDash(bal.abs()),
+                      ], colors: {
+                        if ((s['absentDays'] as int) > 0) 2: pdfBrick,
+                        4: pdfPurple,
+                        5: pdfGreen,
+                        6: bal > 0 ? pdfBrick : pdfGreen,
+                      }, bold: const {6});
+                    }(),
                 ],
                 total: PdfRow([
-                  'Total',
+                  'TOTAL',
                   '$_totalPresent',
                   '$_totalAbsent',
                   _totalOt.toStringAsFixed(1),
                   amountOrDash(_totalEarnings),
-                ]),
+                  amountOrDash(paidSum),
+                  amountOrDash(balSum.abs()),
+                ], colors: {
+                  4: pdfPurple,
+                  5: pdfGreen,
+                  6: balSum > 0 ? pdfBrick : pdfGreen,
+                }),
               ),
               PdfTable(
                 title: 'Every day',
@@ -362,17 +401,32 @@ class _AttReportViewState extends State<_AttReportView> {
     }).toList();
   }
 
-  /// Per-employee payment totals — only payments that carry an employee link.
+  /// Per-employee payment totals: payments made to one employee, and each
+  /// employee's share of a combined labour payment.
   Map<String, double> get _empPayments {
     final map = <String, double>{};
     for (final p in _periodPayments) {
-      final empId =
-          (p['employee'] is Map ? p['employee']['_id'] : p['employee'])
-              ?.toString();
-      if (empId == null || empId.isEmpty) continue;
-      map[empId] = (map[empId] ?? 0) + (p['amount'] ?? 0).toDouble();
+      for (final (id, amount) in _paymentShares(p as Map)) {
+        map[id] = (map[id] ?? 0) + amount;
+      }
     }
     return map;
+  }
+
+  /// Who a payment paid and how much each got. Combined payments saved
+  /// before shares were recorded have no employees, so they give nothing.
+  static List<(String, double)> _paymentShares(Map p) {
+    String? idOf(dynamic e) =>
+        (e is Map ? e['_id'] : e)?.toString();
+    final one = idOf(p['employee']);
+    if (one != null && one.isNotEmpty) {
+      return [(one, ((p['amount'] ?? 0) as num).toDouble())];
+    }
+    return [
+      for (final s in (p['employees'] as List? ?? const []))
+        if (s is Map && idOf(s['employee']) != null)
+          (idOf(s['employee'])!, ((s['amount'] ?? 0) as num).toDouble()),
+    ];
   }
 
   /// Grand total paid out — sum of ALL outgoing labour payments in the period
@@ -455,12 +509,14 @@ class _AttReportViewState extends State<_AttReportView> {
               '${(item['employee'] is Map ? item['employee']['_id'] : null) ?? ''}';
           if (id.isNotEmpty) attByEmp.putIfAbsent(id, () => []).add(item);
         }
+        // Each employee's payments, with their share of combined ones
         final payByEmp = <String, List<Map>>{};
         for (final p in periodPays) {
-          final id =
-              (p['employee'] is Map ? p['employee']['_id'] : p['employee'])
-                  ?.toString();
-          if (id != null) payByEmp.putIfAbsent(id, () => []).add(p as Map);
+          for (final (id, amount) in _paymentShares(p as Map)) {
+            payByEmp
+                .putIfAbsent(id, () => [])
+                .add({...p, 'amount': amount});
+          }
         }
 
         final books = <PdfTable>[];
@@ -626,6 +682,11 @@ class _AttReportViewState extends State<_AttReportView> {
     final summary = _empSummary;
     final admin = _isAdmin;
     final detail = _sortedItems;
+    // Credit: payments linked to each employee in these dates
+    final empPaid = _empPayments;
+    final paidSum = [
+      for (final id in summary.keys) empPaid[id] ?? 0.0
+    ].fold(0.0, (a, b) => a + b);
     final credit = !_loading && _userMode && _ledger != null
         ? _userCreditCard(_ledger!)
         : null;
@@ -729,28 +790,50 @@ class _AttReportViewState extends State<_AttReportView> {
                 tables: [
                   ReportTable(
                     title: 'By employee',
-                    caption: plural(summary.length, 'employee'),
+                    caption: admin
+                        ? '${plural(summary.length, 'employee')}. Debit is wages earned, credit is wages paid'
+                        : plural(summary.length, 'employee'),
                     labelKey: !admin,
-                    keyCol: admin ? 4 : 1,
+                    keyCol: admin ? 6 : 1,
                     empty: 'No attendance in these dates.',
                     columns: [
                       const RCol('Employee', flex: 3),
-                      const RCol('Present', width: 90, numeric: true),
-                      const RCol('Absent', width: 90, numeric: true),
-                      const RCol('OT hrs', width: 90, numeric: true),
-                      if (admin) const RCol('Wages', width: 140, numeric: true),
+                      const RCol('Present', width: 76, numeric: true),
+                      const RCol('Absent', width: 76, numeric: true),
+                      const RCol('OT hrs', width: 76, numeric: true),
+                      if (admin) ...const [
+                        RCol('Debit', width: 130, numeric: true),
+                        RCol('Credit', width: 130, numeric: true),
+                        RCol('Balance', width: 140, numeric: true),
+                      ],
                     ],
                     rows: [
-                      for (final s in summary.values)
-                        RRow([
-                          _empLabel(s),
-                          '${s['presentDays']}',
-                          '${s['absentDays']}',
-                          (s['otHours'] as double).toStringAsFixed(1),
-                          if (admin) rupees(s['earnings'] as double),
-                        ], colors: {
-                          if ((s['absentDays'] as int) > 0) 2: AppColors.brick,
-                        }),
+                      for (final e in summary.entries)
+                        () {
+                          final s = e.value;
+                          final dr = s['earnings'] as double;
+                          final cr = empPaid[e.key] ?? 0.0;
+                          final bal = dr - cr;
+                          return RRow([
+                            _empLabel(s),
+                            '${s['presentDays']}',
+                            '${s['absentDays']}',
+                            (s['otHours'] as double).toStringAsFixed(1),
+                            if (admin) ...[
+                              amountOrDash(dr),
+                              amountOrDash(cr),
+                              rupees(bal.abs()),
+                            ],
+                          ], colors: {
+                            if ((s['absentDays'] as int) > 0)
+                              2: AppColors.brick,
+                            if (admin) ...{
+                              4: _debitColor,
+                              5: _paidColor,
+                              6: bal > 0 ? AppColors.brick : _paidColor,
+                            },
+                          });
+                        }(),
                     ],
                     total: summary.isEmpty
                         ? null
@@ -759,8 +842,20 @@ class _AttReportViewState extends State<_AttReportView> {
                             '$_totalPresent',
                             '$_totalAbsent',
                             _totalOt.toStringAsFixed(1),
-                            if (admin) rupees(_totalEarnings),
-                          ], tone: RTone.total),
+                            if (admin) ...[
+                              rupees(_totalEarnings),
+                              rupees(paidSum),
+                              rupees((_totalEarnings - paidSum).abs()),
+                            ],
+                          ], colors: {
+                            if (admin) ...{
+                              4: _debitColor,
+                              5: _paidColor,
+                              6: _totalEarnings - paidSum > 0
+                                  ? AppColors.brick
+                                  : _paidColor,
+                            },
+                          }, tone: RTone.total),
                   ),
                   if (detail.isNotEmpty)
                     ReportTable(

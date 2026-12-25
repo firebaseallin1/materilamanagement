@@ -127,6 +127,13 @@ const paymentSchema = new mongoose.Schema({
   // Employee salary/advance payment linkage
   employee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee' },
   advanceAdjustment: { type: Number, default: 0 },
+  // Combined labour payment: who was paid and each one's share
+  employees: [{
+    _id: false,
+    employee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee' },
+    earnings: { type: Number, default: 0 },
+    amount: { type: Number, default: 0 },
+  }],
   // Labor / Transport payment period details
   periodFrom: { type: Date },
   periodTo: { type: Date },
