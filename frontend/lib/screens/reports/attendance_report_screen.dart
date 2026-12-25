@@ -146,22 +146,33 @@ class _AttReportViewState extends State<_AttReportView> {
       if (cat == 'labor') return true;
       return (cat == null || cat == 'other') && p['employee'] != null;
     }).toList();
-    // Older combined payments did not save who was paid: load the
-    // attendance of their weeks so each can be matched to its employees
-    final payAtt = await _loadUnlinkedAttendance();
-    // Payments to users, for employees who are paid through their user.
-    // Not filtered by branch: a user payment has no branch.
-    final userPays = _isAdmin
-        ? await ApiService.get('/payments', params: {
-            'category': 'user',
-            'type': 'paid',
-            'limit': '5000',
-          })
-        : const {};
+    // Admins see every week: all attendance (which also lets older
+    // combined payments be matched to their employees) and all payments
+    // made to users. A user payment has no branch, so it is not filtered.
+    List allAtt = const [];
+    Map userPays = const {};
+    if (_isAdmin) {
+      final more = await Future.wait([
+        ApiService.get('/attendance', params: {
+          'limit': '50000',
+          if (_branchId != null) 'branch': _branchId!,
+        }),
+        ApiService.get('/payments', params: {
+          'category': 'user',
+          'type': 'paid',
+          'limit': '5000',
+        }),
+      ]);
+      allAtt = List.from(more[0]['data'] ?? []);
+      userPays = more[1];
+    }
+    final payAtt = _isAdmin ? allAtt : await _loadUnlinkedAttendance();
     if (!mounted) return;
     setState(() {
       _items = filtered;
       _payAttendance = payAtt;
+      _allAtt = allAtt;
+      _allUserPays = List.from(userPays['data'] ?? []);
       _userPays = List.from(userPays['data'] ?? []).where((p) {
         final day = '${p['periodTo'] ?? p['date'] ?? ''}';
         if (day.length < 10) return false;
@@ -176,6 +187,126 @@ class _AttReportViewState extends State<_AttReportView> {
 
   /// Attendance covering the periods of combined payments with no shares.
   List _payAttendance = [];
+
+  /// Every attendance record and every payment to a user, for the weekly
+  /// By employee books (admins only).
+  List _allAtt = [], _allUserPays = [];
+
+  static DateTime _sunday(DateTime d) =>
+      DateTime(d.year, d.month, d.day - d.weekday % 7);
+
+  /// The day an API date stands for (its YYYY-MM-DD part).
+  static DateTime? _dayOf(dynamic iso) {
+    final s = '${iso ?? ''}';
+    return s.length < 10 ? null : DateTime.tryParse(s.substring(0, 10));
+  }
+
+  /// Week by week, oldest first: who worked or was paid in each week, with
+  /// each one's balance carried on from the weeks before. A payment belongs
+  /// to the week it is for (its period start), as on the Payments screen.
+  List<_WeekBook> get _weekBooks {
+    final byUser = _employeeUser;
+    final pickedUser = _userMode ? _userFilter : null;
+    final usersById = {for (final u in _users) '${u['_id']}': u as Map};
+    String userLabel(Map u) => '${u['name'] ?? ''} (${u['userId'] ?? ''})';
+
+    final weeks = <DateTime, _WeekBook>{};
+    _WeekBook week(DateTime day) {
+      final s = _sunday(day);
+      return weeks.putIfAbsent(s, () => _WeekBook(s));
+    }
+
+    // The line an employee's wages and payments go to
+    _PartyRow? line(_WeekBook w, String empId, String empLabel) {
+      final user = byUser[empId];
+      if (pickedUser != null && '${user?['_id']}' != pickedUser) return null;
+      final key = user == null ? 'e:$empId' : 'u:${user['_id']}';
+      return w.rows.putIfAbsent(
+          key,
+          () => user == null
+              ? _PartyRow(label: empLabel)
+              : _PartyRow(label: userLabel(user), user: true));
+    }
+
+    final empNames = <String, String>{};
+    for (final a in _allAtt) {
+      if (_labourType == 'ot' && a['otEnabled'] != true) continue;
+      if (_labourType == 'normal' && a['otEnabled'] == true) continue;
+      final emp = a['employee'];
+      if (emp is! Map) continue;
+      final day = _dayOf(a['date']);
+      if (day == null) continue;
+      final id = '${emp['_id']}';
+      final code = '${emp['empCode'] ?? ''}';
+      final label = code.isEmpty ? '${emp['name']}' : '${emp['name']} ($code)';
+      empNames[id] = label;
+      final w = week(day);
+      final r = line(w, id, label);
+      if (r == null) continue;
+      if (a['isPresent'] == true) {
+        r.present++;
+      } else {
+        r.absent++;
+      }
+      r.ot += ((a['otHours'] ?? 0) as num).toDouble();
+      r.debit += _earn(a as Map);
+      r.ids.add(id);
+    }
+
+    for (final p in _payments) {
+      final m = p as Map;
+      final day = _dayOf(m['periodFrom']) ?? _dayOf(m['date']);
+      if (day == null) continue;
+      final w = week(day);
+      final shares = _paymentShares(m);
+      if (shares.isEmpty) {
+        if (pickedUser == null) {
+          w.unassigned += ((m['amount'] ?? 0) as num).toDouble();
+        }
+        continue;
+      }
+      for (final (id, amount) in shares) {
+        final r = line(w, id, empNames[id] ?? '${m['partyName'] ?? ''}');
+        if (r == null) continue;
+        r.credit = (r.credit ?? 0) + amount;
+      }
+    }
+
+    for (final p in _allUserPays) {
+      final m = p as Map;
+      final uid = '${(m['user'] is Map ? m['user']['_id'] : m['user']) ?? ''}';
+      if (uid.isEmpty || (pickedUser != null && uid != pickedUser)) continue;
+      final day = _dayOf(m['periodFrom']) ??
+          _dayOf(m['periodTo']) ??
+          _dayOf(m['date']);
+      if (day == null) continue;
+      final u = usersById[uid];
+      final r = week(day).rows.putIfAbsent(
+          'u:$uid',
+          () => _PartyRow(
+              label: u == null ? '${m['partyName'] ?? ''}' : userLabel(u),
+              user: true));
+      r.credit = (r.credit ?? 0) + ((m['amount'] ?? 0) as num).toDouble();
+    }
+
+    // Carry each line's balance from week to week
+    final list = weeks.values.toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final carried = <String, double>{};
+    for (final w in list) {
+      for (final e in w.rows.entries) {
+        e.value.brought = carried[e.key] ?? 0;
+        e.value.employees = e.value.ids.length;
+        carried[e.key] = e.value.balance;
+      }
+    }
+    return list.where((w) => w.rows.isNotEmpty || w.unassigned > 0).toList();
+  }
+
+  static final _weekDay = DateFormat('d MMM');
+  static final _weekYear = DateFormat('d MMM yyyy');
+  static String _weekTitle(DateTime s) =>
+      '${_weekDay.format(s)} – ${_weekYear.format(s.add(const Duration(days: 6)))}';
 
   /// Payments made to users for these dates (the week each one settles).
   List _userPays = [];
@@ -417,11 +548,30 @@ class _AttReportViewState extends State<_AttReportView> {
 
   /// Days, overtime and wages: totals by employee, then every day.
   Future<void> _generatePdf() => _run(() async {
-        final parties = _partyRows;
+        final weeks = _weekBooks;
         final detail = _sortedItems;
-        final paidSum = _creditTotal(parties);
-        final balSum = _debitTotal - paidSum;
-        final userPaid = _pickedUserPaid;
+        final allDebit = weeks.fold(0.0, (s, w) => s + w.debit);
+        final allCredit = weeks.fold(0.0, (s, w) => s + w.credit);
+        final balSum = allDebit - allCredit;
+        PdfRow weekRow(_PartyRow r) => PdfRow([
+              r.name,
+              '${r.present}',
+              '${r.absent}',
+              r.ot.toStringAsFixed(1),
+              r.brought == 0 ? '—' : amountOrDash(r.brought.abs()),
+              amountOrDash(r.debit),
+              amountOrDash(r.credit ?? 0),
+              amountOrDash(r.balance.abs()),
+            ], colors: {
+              if (r.absent > 0) 2: pdfBrick,
+              if (r.brought != 0) 4: r.brought > 0 ? pdfBrick : pdfGreen,
+              5: pdfPurple,
+              6: pdfGreen,
+              7: r.balance > 0 ? pdfBrick : pdfGreen,
+            }, bold: {
+              7,
+              if (r.user) 0,
+            }, shaded: r.user);
         await printReportPdf(
           buildReportPdf(
             title: 'Attendance Report',
@@ -432,84 +582,50 @@ class _AttReportViewState extends State<_AttReportView> {
               PdfFigure('Days present', '$_totalPresent', color: pdfGreen),
               PdfFigure('Days absent', '$_totalAbsent', color: pdfBrick),
               PdfFigure('Overtime', '${_totalOt.toStringAsFixed(1)} hrs'),
-              PdfFigure('Total Debit', rupees(_debitTotal),
+              PdfFigure('Debit, all weeks', rupees(allDebit),
                   color: pdfPurple),
-              PdfFigure('Total Credit (Paid)', rupees(paidSum),
+              PdfFigure('Credit, all weeks', rupees(allCredit),
                   color: pdfGreen),
               PdfFigure(balSum > 0 ? 'Still to pay' : 'Paid ahead',
                   rupees(balSum.abs()),
                   color: balSum > 0 ? pdfBrick : pdfGreen, strong: true),
             ],
             tables: [
-              PdfTable(
-                title: 'By employee',
-                columns: const [
-                  PdfCol('Employee', flex: 3),
-                  PdfCol('Present', width: 44, numeric: true),
-                  PdfCol('Absent', width: 44, numeric: true),
-                  PdfCol('OT hrs', width: 44, numeric: true),
-                  PdfCol('Debit', width: 72, numeric: true),
-                  PdfCol('Credit', width: 72, numeric: true),
-                  PdfCol('Balance', width: 76, numeric: true),
-                ],
-                rows: [
-                  for (final r in parties)
-                    PdfRow([
-                      r.name,
-                      '${r.present}',
-                      '${r.absent}',
-                      r.ot.toStringAsFixed(1),
-                      amountOrDash(r.debit),
-                      r.credit == null ? '—' : amountOrDash(r.credit!),
-                      r.credit == null ? '—' : amountOrDash(r.balance.abs()),
-                    ], colors: {
-                      if (r.absent > 0) 2: pdfBrick,
-                      4: pdfPurple,
-                      5: pdfGreen,
-                      6: r.balance > 0 ? pdfBrick : pdfGreen,
-                    }, bold: {
-                      6,
-                      if (r.user) 0,
-                    }, shaded: r.user),
-                  if (_userMode && _pickedUserExpenses > 0)
-                    PdfRow([
-                      'Expenses paid by $_pickedUserLabel',
-                      '',
-                      '',
-                      '',
-                      amountOrDash(_pickedUserExpenses),
-                      '',
-                      '',
-                    ], colors: {
-                      4: pdfPurple
-                    }, bold: const {0}, shaded: true),
-                  if (_userMode)
-                    PdfRow([
-                      'Paid to $_pickedUserLabel',
-                      '',
-                      '',
-                      '',
-                      '',
-                      amountOrDash(userPaid),
-                      '',
-                    ], colors: {
-                      5: pdfGreen
-                    }, bold: const {0}, shaded: true),
-                ],
-                total: PdfRow([
-                  'TOTAL',
-                  '$_totalPresent',
-                  '$_totalAbsent',
-                  _totalOt.toStringAsFixed(1),
-                  amountOrDash(_debitTotal),
-                  amountOrDash(paidSum),
-                  amountOrDash(balSum.abs()),
-                ], colors: {
-                  4: pdfPurple,
-                  5: pdfGreen,
-                  6: balSum > 0 ? pdfBrick : pdfGreen,
-                }),
-              ),
+              for (var i = weeks.length - 1; i >= 0; i--)
+                PdfTable(
+                  title: i == weeks.length - 1
+                      ? 'By employee, ${_weekTitle(weeks[i].start)}'
+                      : _weekTitle(weeks[i].start),
+                  caption: weeks[i].unassigned > 0
+                      ? '${rupees(weeks[i].unassigned)} paid is not in Credit: '
+                          'the payment does not say which employee it paid'
+                      : null,
+                  columns: const [
+                    PdfCol('Employee', flex: 3),
+                    PdfCol('Present', width: 38, numeric: true),
+                    PdfCol('Absent', width: 38, numeric: true),
+                    PdfCol('OT hrs', width: 38, numeric: true),
+                    PdfCol('Brought fwd', width: 62, numeric: true),
+                    PdfCol('Debit', width: 62, numeric: true),
+                    PdfCol('Credit', width: 62, numeric: true),
+                    PdfCol('Balance', width: 66, numeric: true),
+                  ],
+                  rows: [for (final r in weeks[i].sorted) weekRow(r)],
+                  total: PdfRow([
+                    'TOTAL',
+                    '${weeks[i].present}',
+                    '${weeks[i].absent}',
+                    weeks[i].ot.toStringAsFixed(1),
+                    amountOrDash(weeks[i].brought.abs()),
+                    amountOrDash(weeks[i].debit),
+                    amountOrDash(weeks[i].credit),
+                    amountOrDash(weeks[i].balance.abs()),
+                  ], colors: {
+                    5: pdfPurple,
+                    6: pdfGreen,
+                    7: weeks[i].balance > 0 ? pdfBrick : pdfGreen,
+                  }),
+                ),
               PdfTable(
                 title: 'Every day',
                 caption: plural(detail.length, 'entry', 'entries'),
@@ -913,6 +1029,65 @@ class _AttReportViewState extends State<_AttReportView> {
 
   // ── Screen ────────────────────────────────────────────────────────────────
 
+  /// One week of the By employee books.
+  ReportTable _weekTable(_WeekBook w, {required bool first}) {
+    Color tone(double b) => b > 0 ? AppColors.brick : _paidColor;
+    final notes = [
+      if (first) 'Every week, newest first. Debit is wages earned, credit is wages paid',
+      if (w.unassigned > 0)
+        '${rupees(w.unassigned)} paid is not in Credit: the payment does not say which employee it paid',
+    ];
+    return ReportTable(
+      title: first ? 'By employee, ${_weekTitle(w.start)}' : _weekTitle(w.start),
+      caption: notes.isEmpty ? null : notes.join('. '),
+      keyCol: 7,
+      columns: const [
+        RCol('Employee', flex: 3),
+        RCol('Present', width: 70, numeric: true),
+        RCol('Absent', width: 70, numeric: true),
+        RCol('OT hrs', width: 70, numeric: true),
+        RCol('Brought fwd', width: 120, numeric: true),
+        RCol('Debit', width: 120, numeric: true),
+        RCol('Credit', width: 120, numeric: true),
+        RCol('Balance', width: 130, numeric: true),
+      ],
+      rows: [
+        for (final r in w.sorted)
+          RRow([
+            r.name,
+            '${r.present}',
+            '${r.absent}',
+            r.ot.toStringAsFixed(1),
+            r.brought == 0 ? '–' : rupees(r.brought.abs()),
+            amountOrDash(r.debit),
+            amountOrDash(r.credit ?? 0),
+            rupees(r.balance.abs()),
+          ], colors: {
+            if (r.absent > 0) 2: AppColors.brick,
+            if (r.brought != 0) 4: tone(r.brought),
+            5: _debitColor,
+            6: _paidColor,
+            7: tone(r.balance),
+          }, tone: r.user ? RTone.opening : RTone.normal),
+      ],
+      total: RRow([
+        'Total',
+        '${w.present}',
+        '${w.absent}',
+        w.ot.toStringAsFixed(1),
+        rupees(w.brought.abs()),
+        rupees(w.debit),
+        rupees(w.credit),
+        rupees(w.balance.abs()),
+      ], colors: {
+        4: tone(w.brought),
+        5: _debitColor,
+        6: _paidColor,
+        7: tone(w.balance),
+      }, tone: RTone.total),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summary = _empSummary;
@@ -922,6 +1097,7 @@ class _AttReportViewState extends State<_AttReportView> {
     final parties = _partyRows;
     final paidSum = _creditTotal(parties);
     final unassigned = _unassignedPaid;
+    final weeks = admin ? _weekBooks : const <_WeekBook>[];
     final credit = !_loading && _userMode && _ledger != null
         ? _userCreditCard(_ledger!)
         : null;
@@ -1024,6 +1200,19 @@ class _AttReportViewState extends State<_AttReportView> {
                   if (credit != null) credit,
                 ],
                 tables: [
+                  // Admins: every week, newest first, whatever the dates
+                  if (admin) ...[
+                    for (var i = 0; i < weeks.length; i++)
+                      _weekTable(weeks[weeks.length - 1 - i], first: i == 0),
+                    if (weeks.isEmpty)
+                      const ReportTable(
+                          title: 'By employee',
+                          columns: [RCol('Employee')],
+                          rows: [],
+                          keyCol: 0,
+                          empty: 'No attendance or payments yet.'),
+                  ],
+                  if (!admin)
                   ReportTable(
                     title: 'By employee',
                     caption: admin
@@ -1554,6 +1743,12 @@ class _PartyRow {
   int present = 0, absent = 0, employees = 0;
   double ot = 0, debit = 0;
 
+  /// Balance carried from earlier weeks (weekly books only).
+  double brought = 0;
+
+  /// The employees counted in a user's line.
+  final Set<String> ids = {};
+
   /// Null when not known for this line (an employee paid through a user).
   double? credit;
   _PartyRow({
@@ -1566,9 +1761,29 @@ class _PartyRow {
     this.credit = 0,
   });
 
-  double get balance => debit - (credit ?? 0);
+  double get balance => brought + debit - (credit ?? 0);
 
   String get name => user
       ? '$label, user${employees > 0 ? ' of ${employees == 1 ? '1 employee' : '$employees employees'}' : ''}'
       : label;
+}
+
+/// One week of the By employee books, Sunday to Saturday.
+class _WeekBook {
+  final DateTime start;
+  final Map<String, _PartyRow> rows = {};
+
+  /// Older combined payments for this week that name no employee.
+  double unassigned = 0;
+  _WeekBook(this.start);
+
+  List<_PartyRow> get sorted => rows.values.toList()
+    ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+  double get brought => rows.values.fold(0.0, (s, r) => s + r.brought);
+  double get debit => rows.values.fold(0.0, (s, r) => s + r.debit);
+  double get credit => rows.values.fold(0.0, (s, r) => s + (r.credit ?? 0));
+  double get balance => brought + debit - credit;
+  int get present => rows.values.fold(0, (s, r) => s + r.present);
+  int get absent => rows.values.fold(0, (s, r) => s + r.absent);
+  double get ot => rows.values.fold(0.0, (s, r) => s + r.ot);
 }
