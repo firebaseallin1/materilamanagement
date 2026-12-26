@@ -26,7 +26,8 @@ class VillaLine {
 
 /// Turns a villa's measurements (DCs) into bill lines, oldest first.
 ///
-/// Inside rows are added up by measurement type. Openings (open rows) are
+/// Inside rows are added up by measurement type, and each line is named by
+/// its type alone (not the DC floor). Openings (open rows) are
 /// taken off the type when the DC has only one; otherwise they get their
 /// own "Less openings" line, so the DC still adds up to its net quantity.
 List<VillaLine> villaLines(List measurements) {
@@ -40,8 +41,6 @@ List<VillaLine> villaLines(List measurements) {
     final date = m['date'] == null ? DateTime(2000) : parseDay('${m['date']}');
     final dc = '${m['dcNo'] ?? ''}';
     final rate = n(m['amount']);
-    final floor = '${m['floor'] ?? ''}'.trim();
-    String named(String s) => floor.isEmpty ? s : '$s $floor';
 
     final byType = <String, double>{};
     var openings = 0.0;
@@ -57,7 +56,7 @@ List<VillaLine> villaLines(List measurements) {
     if (byType.isEmpty) {
       // A DC saved without rows: show its value from the saved total
       final qty = rate > 0 ? n(m['totalAmount']) / rate : 0.0;
-      lines.add(VillaLine(date, dc, named('Measurement'), qty, rate,
+      lines.add(VillaLine(date, dc, 'Measurement', qty, rate,
           amount: n(m['totalAmount'])));
       continue;
     }
@@ -67,7 +66,7 @@ List<VillaLine> villaLines(List measurements) {
       openings = 0;
     }
     for (final e in byType.entries) {
-      lines.add(VillaLine(date, dc, named(e.key), e.value, rate));
+      lines.add(VillaLine(date, dc, e.key, e.value, rate));
     }
     if (openings != 0) {
       lines.add(VillaLine(date, dc, 'Less openings', -openings, rate));

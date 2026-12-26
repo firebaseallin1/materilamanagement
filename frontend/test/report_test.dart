@@ -480,7 +480,7 @@ void main() {
       '8 Roof slab 200.0',
       '8 Sunshade 50.0',
       '8 Less openings -10.0',
-      '9 Lintel G.F 100.0',
+      '9 Lintel 100.0',
     ]);
     expect(lines.fold(0.0, (s, l) => s + l.amount), 14400 + 5000);
   });
