@@ -123,9 +123,13 @@ void main() {
 
   testWidgets('sign in asks for missing details', (tester) async {
     await _pump(tester, const LoginScreen(), const Size(360, 740), null);
-    await tester.tap(find.byType(ElevatedButton));
+    final signIn = find.widgetWithText(InkWell, 'Sign in');
+    await tester.ensureVisible(signIn);
     await tester.pump();
-    expect(find.text('Enter your user ID'), findsOneWidget);
-    expect(find.text('Enter your password'), findsOneWidget);
+    await tester.tap(signIn);
+    await tester.pump();
+    // Each shows twice: the empty field's hint and its error
+    expect(find.text('Enter your user ID'), findsNWidgets(2));
+    expect(find.text('Enter your password'), findsNWidgets(2));
   });
 }

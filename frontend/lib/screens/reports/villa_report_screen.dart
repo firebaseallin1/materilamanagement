@@ -24,12 +24,9 @@ class VillaLine {
   double get amount => _amount ?? qty * rate;
 }
 
-/// Turns a villa's measurements (DCs) into bill lines, oldest first.
-///
-/// Inside rows are added up by measurement type, and each line is named by
-/// its type alone (not the DC floor). Openings (open rows) are
-/// taken off the type when the DC has only one; otherwise they get their
-/// own "Less openings" line, so the DC still adds up to its net quantity.
+/// Turns a villa's measurements (DCs) into bill lines, oldest first: one line
+/// per DC, named by the DC's floor, with the DC's net quantity (inside rows
+/// less openings). A DC without a floor is named by its measurement types.
 List<VillaLine> villaLines(List measurements) {
   double n(dynamic v) => (v as num?)?.toDouble() ?? 0;
   final sorted = [...measurements]..sort((a, b) {
@@ -41,36 +38,33 @@ List<VillaLine> villaLines(List measurements) {
     final date = m['date'] == null ? DateTime(2000) : parseDay('${m['date']}');
     final dc = '${m['dcNo'] ?? ''}';
     final rate = n(m['amount']);
+    final floor = '${m['floor'] ?? ''}'.trim();
+    final rows = (m['rows'] as List? ?? const []);
 
-    final byType = <String, double>{};
-    var openings = 0.0;
-    for (final r in (m['rows'] as List? ?? const [])) {
+    final types = <String>[];
+    var qty = 0.0;
+    for (final r in rows) {
       if (r['type'] == 'open') {
-        openings += n(r['total']);
+        qty -= n(r['total']);
         continue;
       }
+      qty += n(r['total']);
       final t = '${r['measurementTypeName'] ?? ''}'.trim();
-      final key = t.isEmpty ? 'Measurement' : t;
-      byType[key] = (byType[key] ?? 0) + n(r['total']);
+      if (t.isNotEmpty && !types.contains(t)) types.add(t);
     }
-    if (byType.isEmpty) {
+    final name = floor.isNotEmpty
+        ? floor
+        : types.isNotEmpty
+            ? types.join(', ')
+            : 'Measurement';
+    if (rows.isEmpty) {
       // A DC saved without rows: show its value from the saved total
-      final qty = rate > 0 ? n(m['totalAmount']) / rate : 0.0;
-      lines.add(VillaLine(date, dc, 'Measurement', qty, rate,
-          amount: n(m['totalAmount'])));
+      final total = n(m['totalAmount']);
+      lines.add(VillaLine(date, dc, name, rate > 0 ? total / rate : 0.0, rate,
+          amount: total));
       continue;
     }
-    if (byType.length == 1 && openings != 0) {
-      final k = byType.keys.first;
-      byType[k] = byType[k]! - openings;
-      openings = 0;
-    }
-    for (final e in byType.entries) {
-      lines.add(VillaLine(date, dc, e.key, e.value, rate));
-    }
-    if (openings != 0) {
-      lines.add(VillaLine(date, dc, 'Less openings', -openings, rate));
-    }
+    lines.add(VillaLine(date, dc, name, qty, rate));
   }
   return lines;
 }

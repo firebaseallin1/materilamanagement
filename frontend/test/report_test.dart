@@ -414,7 +414,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Saibaba Colony, Villa 5'), findsOneWidget);
       expect(find.text('Villa 12'), findsNothing);
-      expect(find.text('DC-103'), findsNWidgets(2));
+      expect(find.text('DC-103'), findsOneWidget);
+      expect(find.text('Column covering, Basement beam'), findsOneWidget);
       expect(find.text('Footing'), findsOneWidget);
       expect(find.text('₹84,433.80'), findsWidgets);
       expect(find.text('1,535.16'), findsWidgets);
@@ -451,7 +452,7 @@ void main() {
     if (_shots.isNotEmpty) File('$_shots/villa.xlsx').writeAsBytesSync(xlsx);
   });
 
-  test('openings come off a one-type DC, or get their own line', () {
+  test('one line per DC, named by its floor, net of openings', () {
     final lines = villaLines([
       {
         'dcNo': '9',
@@ -477,10 +478,8 @@ void main() {
     expect([
       for (final l in lines) '${l.dcNo} ${l.description} ${l.qty}'
     ], [
-      '8 Roof slab 200.0',
-      '8 Sunshade 50.0',
-      '8 Less openings -10.0',
-      '9 Lintel 100.0',
+      '8 Roof slab, Sunshade 240.0',
+      '9 G.F 100.0',
     ]);
     expect(lines.fold(0.0, (s, l) => s + l.amount), 14400 + 5000);
   });
