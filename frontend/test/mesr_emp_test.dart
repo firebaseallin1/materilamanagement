@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -182,5 +183,43 @@ void main() {
         await tester.pump();
         expect(find.text('Row 1: choose a DC.'), findsOneWidget);
         expect(_posted, isNull);
+      }, _server));
+
+  testWidgets('the list prints as a PDF', (tester) async {
+    final entries = [
+      {
+        'date': '${_today}T00:00:00.000Z',
+        'rows': [
+          {
+            'measurement': _dc1,
+            'measurementType': 'Grand Beam',
+            'employees': [
+              {'employee': {'_id': 'e1', 'name': 'Murugan K'}, 'hours': 8},
+              {'employee': {'_id': 'e2', 'name': 'Ravi S'}, 'hours': 4.5},
+            ],
+          },
+          {
+            'measurement': _dc2,
+            'measurementType': 'Footing column',
+            'employees': [
+              {'employee': {'_id': 'e2', 'name': 'Ravi S'}, 'hours': 3},
+            ],
+          },
+        ],
+      }
+    ];
+    final day = DateTime.now();
+    final bytes = await tester
+        .runAsync(() => buildMesrEmpPdf(entries, from: day, to: day));
+    expect(bytes, isNotNull);
+    expect(String.fromCharCodes(bytes!.take(5)), '%PDF-');
+    const out = String.fromEnvironment('SHOTS');
+    if (out.isNotEmpty) File('$out/mesr_emp.pdf').writeAsBytesSync(bytes);
+  });
+
+  testWidgets('PDF button is on the screen', (tester) => http.runWithClient(() async {
+        await _pump(tester, const Size(390, 1400));
+        expect(tester.takeException(), isNull);
+        expect(find.text('PDF'), findsOneWidget);
       }, _server));
 }

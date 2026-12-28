@@ -1,8 +1,10 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/report_pdf.dart';
 import '../../services/vendor_ledger.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common_widgets.dart';
@@ -80,6 +82,27 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
             entry: entry, dcs: _dcs, employees: _employees, onSaved: _load));
   }
 
+  bool _printing = false;
+
+  /// The PDF holds what the list shows: these dates and the search.
+  Future<void> _printPdf() async {
+    final rows = _filtered;
+    if (rows.isEmpty) {
+      showSnack(context, 'No entries to print for these dates.', error: true);
+      return;
+    }
+    setState(() => _printing = true);
+    try {
+      await printReportPdf(
+          buildMesrEmpPdf(rows, from: _from, to: _to, search: _search),
+          name: 'Mesur VS Emp ${fileDay(_from)} to ${fileDay(_to)}');
+    } catch (e) {
+      if (mounted) showSnack(context, 'Could not create the PDF: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
   Future<void> _delete(Map e) async {
     if (!await confirmDelete(context)) return;
     final res = await ApiService.delete('/mesr-work/${e['_id']}');
@@ -128,6 +151,19 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
                     _to = d;
                     _load();
                   }),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              onPressed: _loading || _error != null || _printing
+                  ? null
+                  : _printPdf,
+              icon: _printing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: Text(_printing ? 'Creating PDF' : 'PDF'),
             ),
           ]),
         ),
@@ -761,4 +797,83 @@ class _EmployeePickerState extends State<_EmployeePicker> {
       ],
     );
   }
+}
+
+/// The list as a PDF: one line per employee, grouped by entry and DC, with
+/// each row's hours and a grand total.
+Future<Uint8List> buildMesrEmpPdf(List entries,
+    {required DateTime from, required DateTime to, String search = ''}) {
+  final day = DateFormat('dd-MMM-yy');
+  final lines = <PdfRow>[];
+  final dcs = <String>{}, emps = <String>{};
+  var total = 0.0;
+  var shade = false;
+  // Oldest first, as a register reads
+  final sorted = [...entries]
+    ..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
+  for (final e in sorted) {
+    final date = day.format(parseDay('${e['date']}'));
+    var firstOfEntry = true;
+    for (final r in (e['rows'] as List? ?? const [])) {
+      final dc = r['measurement'];
+      if (dc is Map) dcs.add('${dc['_id']}');
+      final list = (r['employees'] as List? ?? const []);
+      var firstOfRow = true;
+      var rowHours = 0.0;
+      for (final x in list) {
+        final h = (x['hours'] as num?)?.toDouble() ?? 0;
+        rowHours += h;
+        if (x['employee'] is Map) emps.add('${x['employee']['_id']}');
+        lines.add(PdfRow([
+          firstOfEntry ? date : '',
+          firstOfRow ? (dc is Map ? '${dc['dcNo'] ?? ''}' : 'Removed DC') : '',
+          firstOfRow && dc is Map ? '${dc['villaNo'] ?? ''}'.trim() : '',
+          firstOfRow && dc is Map ? '${dc['floor'] ?? ''}'.trim() : '',
+          firstOfRow ? '${r['measurementType'] ?? ''}' : '',
+          '${x['employee'] is Map ? x['employee']['name'] : 'Removed employee'}',
+          hoursText(h),
+        ], shaded: shade));
+        firstOfEntry = false;
+        firstOfRow = false;
+      }
+      if (list.length > 1) {
+        lines.add(PdfRow(
+            ['', '', '', '', '', 'Row total', hoursText(rowHours)],
+            bold: const {5, 6}, shaded: shade));
+      }
+      total += rowHours;
+    }
+    shade = !shade;
+  }
+  return buildReportPdf(
+    title: 'Mesur VS Emp',
+    from: from,
+    to: to,
+    filters: [
+      if (search.trim().isNotEmpty) 'Search: "${search.trim()}"',
+    ],
+    figures: [
+      PdfFigure('Entries', '${entries.length}'),
+      PdfFigure('DCs', '${dcs.length}'),
+      PdfFigure('Employees', '${emps.length}'),
+      PdfFigure('Total hours', hoursText(total),
+          color: pdfGreen, strong: true),
+    ],
+    tables: [
+      PdfTable(
+        columns: const [
+          PdfCol('Date', width: 52),
+          PdfCol('DC No', width: 66),
+          PdfCol('Villa', width: 36),
+          PdfCol('Floor', flex: 1.4),
+          PdfCol('Meas. type', flex: 1.2),
+          PdfCol('Employee', flex: 1.4),
+          PdfCol('Hours', width: 44, numeric: true),
+        ],
+        rows: lines,
+        total: PdfRow(['', '', '', '', '', 'Total', hoursText(total)],
+            strong: true),
+      ),
+    ],
+  );
 }
