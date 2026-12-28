@@ -43,8 +43,8 @@ MockClient _server() => MockClient((r) async {
       final Object data = switch (path) {
         '/measurements' => [_dc1, _dc2],
         '/employees' => [
-            {'_id': 'e1', 'name': 'Murugan K', 'empCode': 'E1'},
-            {'_id': 'e2', 'name': 'Ravi S', 'empCode': 'E2'},
+            {'_id': 'e1', 'name': 'Murugan K', 'empCode': 'E1', 'hourRate': 100},
+            {'_id': 'e2', 'name': 'Ravi S', 'empCode': 'E2', 'hourRate': 80},
           ],
         '/mesr-work' => [
             {
@@ -57,10 +57,11 @@ MockClient _server() => MockClient((r) async {
                   'employees': [
                     {
                       'employee': {'_id': 'e1', 'name': 'Murugan K'},
-                      'hours': 8
+                      'hours': 8,
+                      'rate': 120
                     },
                     {
-                      'employee': {'_id': 'e2', 'name': 'Ravi S'},
+                      'employee': {'_id': 'e2', 'name': 'Ravi S', 'hourRate': 80},
                       'hours': 4.5
                     },
                   ],
@@ -104,8 +105,11 @@ void main() {
               _posted = null;
               await _pump(tester, size);
               expect(find.text('Murugan K'), findsOneWidget);
-              expect(find.text('4.5 h'), findsWidgets);
               expect(find.text('12.5 h'), findsWidgets);
+              // Murugan's saved rate 120; Ravi's entry has none, so his hour rate 80
+              expect(find.text('8 h × ₹120.00'), findsOneWidget);
+              expect(find.text('4.5 h × ₹80.00'), findsOneWidget);
+              expect(find.text('₹1,320.00'), findsWidgets);
 
               await tester.tap(find.byIcon(Icons.add_rounded).first);
               await tester.pumpAndSettle();
@@ -151,6 +155,8 @@ void main() {
               await fillRow(1, '2026-12-0002', 'auto', ['Ravi S'], ['3'],
                   skip: 2);
               expect(inForm(find.text('16.5')), findsOneWidget);
+              // Rates come from the master: 6×100 + 7.5×80 + 3×80
+              expect(inForm(find.text('₹1,440.00')), findsOneWidget);
 
               await tester.tap(find.text('Save entry'));
               await tester.pumpAndSettle();
@@ -160,15 +166,15 @@ void main() {
                   'measurement': 'd1',
                   'measurementType': 'Footing column',
                   'employees': [
-                    {'employee': 'e1', 'hours': 6.0},
-                    {'employee': 'e2', 'hours': 7.5},
+                    {'employee': 'e1', 'hours': 6.0, 'rate': 100.0},
+                    {'employee': 'e2', 'hours': 7.5, 'rate': 80.0},
                   ],
                 },
                 {
                   'measurement': 'd2',
                   'measurementType': 'Footing column',
                   'employees': [
-                    {'employee': 'e2', 'hours': 3.0},
+                    {'employee': 'e2', 'hours': 3.0, 'rate': 80.0},
                   ],
                 },
               ]);
@@ -195,7 +201,7 @@ void main() {
             'measurement': _dc1,
             'measurementType': 'Grand Beam',
             'employees': [
-              {'employee': {'_id': 'e1', 'name': 'Murugan K'}, 'hours': 8},
+              {'employee': {'_id': 'e1', 'name': 'Murugan K'}, 'hours': 8, 'rate': 120},
               {'employee': {'_id': 'e2', 'name': 'Ravi S'}, 'hours': 4.5},
             ],
           },
@@ -223,4 +229,52 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('PDF'), findsOneWidget);
       }, _server));
+
+  test('filters keep only the matching lines', () {
+    final entries = [
+      {
+        '_id': 'w1',
+        'rows': [
+          {
+            'measurement': _dc1,
+            'measurementType': 'Grand Beam',
+            'employees': [
+              {'employee': {'_id': 'e1'}, 'hours': 8, 'rate': 100},
+              {'employee': {'_id': 'e2'}, 'hours': 4, 'rate': 50},
+            ],
+          },
+          {
+            'measurement': _dc2,
+            'measurementType': 'Footing column',
+            'employees': [
+              {'employee': {'_id': 'e1'}, 'hours': 2, 'rate': 100},
+            ],
+          },
+        ],
+      },
+    ];
+    final ravi = filterEntries(entries, employee: 'e2');
+    expect(ravi.length, 1);
+    expect(entryHours(ravi.first), 4);
+    expect(entryAmount(ravi.first), 200);
+    expect(entryAmount(filterEntries(entries, dc: 'd2').first), 200);
+    expect(entryHours(filterEntries(entries, type: 'Grand Beam').first), 12);
+    expect(filterEntries(entries, employee: 'e2', dc: 'd2'), isEmpty);
+    // The original entry is untouched
+    expect(entryAmount(entries.first), 1200);
+  });
+
+  testWidgets('the employee filter narrows the list',
+      (tester) => http.runWithClient(() async {
+            await _pump(tester, const Size(1280, 1100));
+            await tester.tap(find.text('All employees'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Ravi S').last);
+            await tester.pumpAndSettle();
+            expect(find.text('Murugan K'), findsNothing);
+            expect(find.text('₹360.00'), findsWidgets);
+            await tester.tap(find.text('Clear filters'));
+            await tester.pumpAndSettle();
+            expect(find.text('Murugan K'), findsOneWidget);
+          }, _server));
 }

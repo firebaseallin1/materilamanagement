@@ -52,22 +52,29 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
     });
   }
 
-  List get _filtered {
+  String? _fEmployee, _fDc, _fType;
+
+  /// The search keeps whole entries; the dropdown filters then keep only
+  /// the matching lines.
+  List<Map> get _filtered {
     final q = _search.trim().toLowerCase();
-    if (q.isEmpty) return _entries;
-    return _entries.where((e) {
-      final text = [
-        e['note'],
-        for (final r in (e['rows'] as List? ?? const [])) ...[
-          r['measurement']?['dcNo'],
-          r['measurement']?['villaNo'],
-          r['measurementType'],
-          for (final x in (r['employees'] as List? ?? const []))
-            x['employee']?['name'],
-        ],
-      ].join(' ').toLowerCase();
-      return text.contains(q);
-    }).toList();
+    final searched = q.isEmpty
+        ? _entries
+        : _entries.where((e) {
+            final text = [
+              e['note'],
+              for (final r in (e['rows'] as List? ?? const [])) ...[
+                r['measurement']?['dcNo'],
+                r['measurement']?['villaNo'],
+                r['measurementType'],
+                for (final x in (r['employees'] as List? ?? const []))
+                  x['employee']?['name'],
+              ],
+            ].join(' ').toLowerCase();
+            return text.contains(q);
+          }).toList();
+    return filterEntries(searched,
+        employee: _fEmployee, dc: _fDc, type: _fType);
   }
 
   bool _opening = false;
@@ -106,7 +113,8 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
     setState(() => _printing = true);
     try {
       await printReportPdf(
-          buildMesrEmpPdf(rows, from: _from, to: _to, search: _search),
+          buildMesrEmpPdf(rows,
+              from: _from, to: _to, search: _search, filters: _filterNames()),
           name: 'Mesur VS Emp ${fileDay(_from)} to ${fileDay(_to)}');
     } catch (e) {
       if (mounted) showSnack(context, 'Could not create the PDF: $e', error: true);
@@ -127,71 +135,121 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = _filtered;
-    final hours = rows.fold<double>(0, (s, e) => s + entryHours(e as Map));
+    final hours = rows.fold<double>(0, (s, e) => s + entryHours(e));
+    final amount = rows.fold<double>(0, (s, e) => s + entryAmount(e));
+    final busy = _loading || _error != null;
+    final pdf = OutlinedButton.icon(
+      onPressed: busy || _printing ? null : _printPdf,
+      icon: _printing
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.picture_as_pdf_outlined, size: 18),
+      label: Text(_printing ? 'Creating PDF' : 'PDF'),
+    );
+    final from = DatePickerField(
+        label: 'From',
+        value: _from,
+        lastDate: _to,
+        onChanged: (d) {
+          _from = d;
+          _load();
+        });
+    final to = DatePickerField(
+        label: 'To',
+        value: _to,
+        firstDate: _from,
+        onChanged: (d) {
+          _to = d;
+          _load();
+        });
+    final filters = _filterFields();
     return Scaffold(
       backgroundColor: Colors.white,
       body: Column(children: [
         ScreenHeader(
           title: 'Mesur VS Emp',
-          subtitle: 'Hours each employee worked on a DC',
+          subtitle: 'Hours and wages each employee worked on a DC',
           onRefresh: _load,
           onSearchChanged: (v) => setState(() => _search = v),
           searchHint: 'DC, villa, type or employee',
-          onAdd: _loading || _error != null || _opening ? null : _openForm,
+          onAdd: busy || _opening ? null : _openForm,
           addLabel: 'Add entry',
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: Row(children: [
-            Expanded(
-              child: DatePickerField(
-                  label: 'From',
-                  value: _from,
-                  lastDate: _to,
-                  onChanged: (d) {
-                    _from = d;
-                    _load();
-                  }),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: DatePickerField(
-                  label: 'To',
-                  value: _to,
-                  firstDate: _from,
-                  onChanged: (d) {
-                    _to = d;
-                    _load();
-                  }),
-            ),
-            const SizedBox(width: 12),
-            OutlinedButton.icon(
-              onPressed: _loading || _error != null || _printing
-                  ? null
-                  : _printPdf,
-              icon: _printing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.picture_as_pdf_outlined, size: 18),
-              label: Text(_printing ? 'Creating PDF' : 'PDF'),
-            ),
-          ]),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: LayoutBuilder(builder: (context, c) {
+            if (c.maxWidth >= 1100) {
+              return Row(children: [
+                Expanded(child: from),
+                const SizedBox(width: 10),
+                Expanded(child: to),
+                for (final w in filters) ...[
+                  const SizedBox(width: 10),
+                  Expanded(child: w),
+                ],
+                const SizedBox(width: 10),
+                pdf,
+              ]);
+            }
+            final two = c.maxWidth >= 560;
+            Widget pair(Widget a, Widget b) => Row(children: [
+                  Expanded(child: a),
+                  const SizedBox(width: 10),
+                  Expanded(child: b),
+                ]);
+            return Column(children: [
+              Row(children: [
+                Expanded(child: pair(from, to)),
+                const SizedBox(width: 10),
+                pdf,
+              ]),
+              const SizedBox(height: 10),
+              if (two) ...[
+                pair(filters[0], filters[1]),
+                const SizedBox(height: 10),
+                filters[2],
+              ] else
+                for (var i = 0; i < filters.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  filters[i],
+                ],
+            ]);
+          }),
         ),
+        if (_hasFilter)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(children: [
+              const Icon(Icons.filter_alt_outlined,
+                  size: 18, color: AppColors.green),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text('Showing only the lines that match the filters',
+                    style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
+              ),
+              TextButton(
+                onPressed: () => setState(
+                    () => _fEmployee = _fDc = _fType = null),
+                child: const Text('Clear filters'),
+              ),
+            ]),
+          ),
         Expanded(
           child: _loading
               ? const AppLoader()
               : _error != null
                   ? EmptyState(message: _error!, icon: Icons.cloud_off_rounded)
                   : Column(children: [
-                      _Summary(entries: rows, hours: hours),
+                      _Summary(entries: rows, hours: hours, amount: amount),
                       Expanded(
                         child: rows.isEmpty
-                            ? const EmptyState(
+                            ? EmptyState(
                                 icon: Icons.engineering_outlined,
-                                message:
-                                    'No entries for these dates. Add who worked on a DC.')
+                                message: _hasFilter || _search.trim().isNotEmpty
+                                    ? 'Nothing matches these filters. Clear them to see every entry.'
+                                    : 'No entries for these dates. Add who worked on a DC.')
                             : _list(rows),
                       ),
                     ]),
@@ -200,28 +258,97 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
     );
   }
 
-  /// Newest day first; each day gets a header with its hours.
-  Widget _list(List rows) {
+  bool get _hasFilter => _fEmployee != null || _fDc != null || _fType != null;
+
+  /// The chosen filters in words, for the PDF.
+  List<String> _filterNames() {
+    String? emp, dc;
+    for (final e in _entries) {
+      for (final r in (e['rows'] as List? ?? const [])) {
+        final m = r['measurement'];
+        if (m is Map && m['_id'] == _fDc) dc = dcTitle(m);
+        for (final x in (r['employees'] as List? ?? const [])) {
+          final p = x['employee'];
+          if (p is Map && p['_id'] == _fEmployee) emp = '${p['name']}';
+        }
+      }
+    }
+    return [
+      if (emp != null) 'Employee: $emp',
+      if (dc != null) dc,
+      if (_fType != null) 'Type: $_fType',
+    ];
+  }
+
+  /// Employee, DC and type dropdowns, offering what the loaded entries use.
+  List<Widget> _filterFields() {
+    final emps = <String, String>{}, dcs = <String, String>{}, types = <String>{};
+    for (final e in _entries) {
+      for (final r in (e['rows'] as List? ?? const [])) {
+        final m = r['measurement'];
+        if (m is Map) dcs['${m['_id']}'] = dcTitle(m);
+        final t = '${r['measurementType'] ?? ''}';
+        if (t.isNotEmpty) types.add(t);
+        for (final x in (r['employees'] as List? ?? const [])) {
+          final p = x['employee'];
+          if (p is Map) emps['${p['_id']}'] = '${p['name'] ?? ''}';
+        }
+      }
+    }
+    List<MapEntry<String, String>> sorted(Map<String, String> m) =>
+        m.entries.toList()
+          ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    Widget drop(String label, String all, String? value,
+            List<MapEntry<String, String>> items, ValueChanged<String?> set) =>
+        DropdownButtonFormField<String?>(
+          key: ValueKey('$label-$value-${items.length}'),
+          initialValue: items.any((i) => i.key == value) ? value : null,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: label),
+          items: [
+            DropdownMenuItem<String?>(value: null, child: Text(all)),
+            for (final i in items)
+              DropdownMenuItem<String?>(
+                  value: i.key,
+                  child: Text(i.value, overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: (v) => setState(() => set(v)),
+        );
+    return [
+      drop('Employee', 'All employees', _fEmployee, sorted(emps),
+          (v) => _fEmployee = v),
+      drop('DC', 'All DCs', _fDc, sorted(dcs), (v) => _fDc = v),
+      drop('Measurement type', 'All types', _fType,
+          sorted({for (final t in types) t: t}), (v) => _fType = v),
+    ];
+  }
+
+  /// Newest day first; each day gets a header with its hours and wages.
+  Widget _list(List<Map> rows) {
     final days = <String, List<Map>>{};
     for (final e in rows) {
-      days.putIfAbsent('${e['date']}'.substring(0, 10), () => []).add(e as Map);
+      days.putIfAbsent('${e['date']}'.substring(0, 10), () => []).add(e);
     }
     final keys = days.keys.toList()..sort((a, b) => b.compareTo(a));
     final admin = context.read<AuthService>().isAdmin;
+    // Filters show part of an entry; editing always opens the whole entry
+    Map whole(Map e) =>
+        _entries.firstWhere((x) => x['_id'] == e['_id'], orElse: () => e) as Map;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         for (final k in keys) ...[
           _DayHeader(
               day: parseDay(k),
-              hours: days[k]!.fold(0.0, (s, e) => s + entryHours(e))),
+              hours: days[k]!.fold(0.0, (s, e) => s + entryHours(e)),
+              amount: days[k]!.fold(0.0, (s, e) => s + entryAmount(e))),
           for (final e in days[k]!)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: _EntryCard(
                 entry: e,
-                onEdit: admin ? () => _openForm(e) : null,
-                onDelete: admin ? () => _delete(e) : null,
+                onEdit: admin ? () => _openForm(whole(e)) : null,
+                onDelete: admin ? () => _delete(whole(e)) : null,
               ),
             ),
         ],
@@ -230,11 +357,12 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
   }
 }
 
-/// Entries, DCs, employees and hours for what the list shows.
+/// Wages, hours, entries, DCs and employees for what the list shows.
 class _Summary extends StatelessWidget {
   final List entries;
-  final double hours;
-  const _Summary({required this.entries, required this.hours});
+  final double hours, amount;
+  const _Summary(
+      {required this.entries, required this.hours, required this.amount});
 
   @override
   Widget build(BuildContext context) {
@@ -270,7 +398,8 @@ class _Summary extends StatelessWidget {
         border: Border.all(color: AppColors.line),
       ),
       child: Wrap(runSpacing: 8, children: [
-        fig('${hoursText(hours)} h', 'Total hours', strong: true),
+        fig(rupees(amount), 'Total wages', strong: true),
+        fig('${hoursText(hours)} h', 'Total hours'),
         fig('${entries.length}', entries.length == 1 ? 'Entry' : 'Entries'),
         fig('${dcs.length}', dcs.length == 1 ? 'DC' : 'DCs'),
         fig('${emps.length}', emps.length == 1 ? 'Employee' : 'Employees'),
@@ -282,17 +411,22 @@ class _Summary extends StatelessWidget {
 class _DayHeader extends StatelessWidget {
   final DateTime day;
   final double hours;
-  const _DayHeader({required this.day, required this.hours});
+  final double amount;
+  const _DayHeader(
+      {required this.day, required this.hours, required this.amount});
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
         child: Row(children: [
-          Text(DateFormat('EEE, d MMM yyyy').format(day),
+          Flexible(
+            flex: 4,
+            child: Text(DateFormat('EEE, d MMM yyyy').format(day),
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.forest)),
+                  color: AppColors.forest))),
           const SizedBox(width: 12),
           const Expanded(child: Divider(height: 1)),
           const SizedBox(width: 12),
@@ -301,6 +435,13 @@ class _DayHeader extends StatelessWidget {
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: AppColors.muted,
+                  fontFeatures: kTabular)),
+          const SizedBox(width: 14),
+          Text(rupees(amount),
+              style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.forest,
                   fontFeatures: kTabular)),
         ]),
       );
@@ -318,9 +459,20 @@ class _EntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = (entry['rows'] as List? ?? const []);
     final note = '${entry['note'] ?? ''}'.trim();
-    final total = Text('${hoursText(entryHours(entry))} h',
-        style: const TextStyle(
-            fontSize: 17, fontWeight: FontWeight.w700, fontFeatures: kTabular));
+    final total = Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      Text(rupees(entryAmount(entry)),
+          style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: AppColors.forest,
+              fontFeatures: kTabular)),
+      Text('${hoursText(entryHours(entry))} h',
+          style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.muted,
+              fontFeatures: kTabular)),
+    ]);
     final menu = onEdit == null
         ? const SizedBox(width: 14)
         : RowMenu(onEdit: onEdit!, onDelete: onDelete!);
@@ -435,7 +587,7 @@ class _RowBlock extends StatelessWidget {
           if (showHours)
             Padding(
               padding: const EdgeInsets.only(left: 8, top: 2),
-              child: Text('${hoursText(rowHours)} h',
+              child: Text('${hoursText(rowHours)} h, ${rupees(rowAmount(row))}',
                   style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -450,59 +602,71 @@ class _RowBlock extends StatelessWidget {
         ],
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final x in emps)
-            _EmpChip(
-                name: '${x['employee']?['name'] ?? 'Removed employee'}',
-                hours: (x['hours'] as num?) ?? 0),
+          for (final x in emps) _EmpChip(line: x as Map),
         ]),
       ]),
     );
   }
 }
 
+/// One employee line: name, hours × rate, and the wage.
 class _EmpChip extends StatelessWidget {
-  final String name;
-  final num hours;
-  const _EmpChip({required this.name, required this.hours});
+  final Map line;
+  const _EmpChip({required this.line});
 
   @override
   Widget build(BuildContext context) {
+    final name = '${line['employee']?['name'] ?? 'Removed employee'}';
+    final hours = (line['hours'] as num?) ?? 0;
+    final rate = lineRate(line);
     final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
     return Container(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+      padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
       decoration: BoxDecoration(
         color: AppColors.paper,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.line),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         CircleAvatar(
-          radius: 12,
+          radius: 15,
           backgroundColor: AppColors.forest,
           child: Text(initial,
               style: const TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: Colors.white)),
         ),
-        const SizedBox(width: 8),
-        Flexible(child: Text(name, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                fontSize: 13.5, fontWeight: FontWeight.w500, color: AppColors.ink))),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text('${hoursText(hours)} h',
-              style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.forest,
-                  fontFeatures: kTabular)),
+        const SizedBox(width: 9),
+        Flexible(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink)),
+                Text(
+                    rate > 0
+                        ? '${hoursText(hours)} h × ${rupees(rate)}'
+                        : '${hoursText(hours)} h, no rate',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        color: rate > 0 ? AppColors.muted : AppColors.brick,
+                        fontFeatures: kTabular)),
+              ]),
         ),
+        const SizedBox(width: 12),
+        Text(rupees(lineAmount(line)),
+            style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.forest,
+                fontFeatures: kTabular)),
       ]),
     );
   }
@@ -514,6 +678,56 @@ double entryHours(Map e) => [
         for (final x in (r['employees'] as List? ?? const []))
           (x['hours'] as num?)?.toDouble() ?? 0
     ].fold(0.0, (s, h) => s + h);
+
+/// Rupees per hour for one employee line: the rate saved with the entry,
+/// or the employee's hour rate for entries saved before rates were kept.
+double lineRate(Map x) =>
+    ((x['rate'] ?? (x['employee'] is Map ? x['employee']['hourRate'] : null) ?? 0)
+            as num)
+        .toDouble();
+
+double lineAmount(Map x) =>
+    ((x['hours'] as num?)?.toDouble() ?? 0) * lineRate(x);
+
+double rowAmount(Map r) => [
+      for (final x in (r['employees'] as List? ?? const [])) lineAmount(x as Map)
+    ].fold(0.0, (s, a) => s + a);
+
+double entryAmount(Map e) => [
+      for (final r in (e['rows'] as List? ?? const [])) rowAmount(r as Map)
+    ].fold(0.0, (s, a) => s + a);
+
+String rupees(num v) => '₹${money(v)}';
+
+/// Narrows entries to one employee, DC and/or type. Entries keep only the
+/// rows and employee lines that match, so hours and amounts add up to
+/// what the filter asks for. Entries with nothing left are dropped.
+List<Map> filterEntries(List entries,
+    {String? employee, String? dc, String? type}) {
+  if (employee == null && dc == null && type == null) {
+    return [for (final e in entries) e as Map];
+  }
+  final out = <Map>[];
+  for (final e in entries) {
+    final rows = <Map>[];
+    for (final r in (e['rows'] as List? ?? const [])) {
+      final m = r['measurement'];
+      if (dc != null && (m is Map ? m['_id'] : m) != dc) continue;
+      if (type != null && '${r['measurementType'] ?? ''}' != type) continue;
+      final emps = [
+        for (final x in (r['employees'] as List? ?? const []))
+          if (employee == null ||
+              (x['employee'] is Map ? x['employee']['_id'] : x['employee']) ==
+                  employee)
+            x as Map,
+      ];
+      if (emps.isEmpty) continue;
+      rows.add({...r as Map, 'employees': emps});
+    }
+    if (rows.isNotEmpty) out.add({...e as Map, 'rows': rows});
+  }
+  return out;
+}
 
 String hoursText(num h) =>
     h == h.roundToDouble() ? '${h.round()}' : h.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
@@ -546,25 +760,36 @@ class _Row {
   String? dc;
   String? type;
   final List<String> emps = [];
-  final Map<String, TextEditingController> hours = {};
+  final Map<String, TextEditingController> hours = {}, rates = {};
 
-  void setEmployees(Iterable<String> ids) {
+  /// New employees get [rateOf] (their hour rate from the master).
+  void setEmployees(Iterable<String> ids, {double Function(String id)? rateOf}) {
     for (final id in emps.where((e) => !ids.contains(e)).toList()) {
       hours.remove(id)?.dispose();
+      rates.remove(id)?.dispose();
     }
     emps
       ..removeWhere((e) => !ids.contains(e))
       ..addAll(ids.where((e) => !emps.contains(e)));
     for (final id in emps) {
       hours.putIfAbsent(id, () => TextEditingController());
+      rates.putIfAbsent(id, () {
+        final r = rateOf?.call(id) ?? 0;
+        return TextEditingController(text: r > 0 ? hoursText(r) : '');
+      });
     }
   }
 
-  double get total => emps.fold(
-      0.0, (s, id) => s + (double.tryParse(hours[id]?.text ?? '') ?? 0));
+  double hoursOf(String id) => double.tryParse(hours[id]?.text ?? '') ?? 0;
+  double rateOf(String id) =>
+      double.tryParse((rates[id]?.text ?? '').replaceAll(',', '')) ?? 0;
+  double amountOf(String id) => hoursOf(id) * rateOf(id);
+
+  double get total => emps.fold(0.0, (s, id) => s + hoursOf(id));
+  double get amount => emps.fold(0.0, (s, id) => s + amountOf(id));
 
   void dispose() {
-    for (final c in hours.values) {
+    for (final c in [...hours.values, ...rates.values]) {
       c.dispose();
     }
   }
@@ -605,7 +830,7 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
       for (final x in (r['employees'] as List? ?? const [])) {
         final id = x['employee'] is Map ? x['employee']['_id'] : null;
         if (id == null) continue;
-        row.setEmployees([...row.emps, id]);
+        row.setEmployees([...row.emps, id], rateOf: (_) => lineRate(x));
         row.hours[id]!.text = hoursText((x['hours'] as num?) ?? 0);
       }
       _rows.add(row);
@@ -657,7 +882,8 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
         context: context,
         builder: (_) => _EmployeePicker(employees: list, selected: row.emps));
     if (picked == null) return;
-    setState(() => row.setEmployees(picked));
+    setState(() => row.setEmployees(picked,
+        rateOf: (id) => ((_emp(id)?['hourRate'] ?? 0) as num).toDouble()));
   }
 
   Future<void> _save() async {
@@ -689,7 +915,11 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
             'measurementType': r.type ?? '',
             'employees': [
               for (final id in r.emps)
-                {'employee': id, 'hours': double.parse(r.hours[id]!.text)}
+                {
+                  'employee': id,
+                  'hours': double.parse(r.hours[id]!.text),
+                  'rate': r.rateOf(id),
+                }
             ],
           }
       ],
@@ -737,8 +967,19 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
           const Spacer(),
           Text(hoursText(total),
               style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: kTabular)),
+        ]),
+        Row(children: [
+          const Expanded(child: Text('Total wages',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 16, color: AppColors.muted))),
+          Text(rupees(_rows.fold<double>(0, (s, r) => s + r.amount)),
+              style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
+                  color: AppColors.forest,
                   fontFeatures: kTabular)),
         ]),
       ],
@@ -765,13 +1006,20 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
         Row(children: [
           Text('Row ${i + 1}',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-          const Spacer(),
-          if (row.emps.isNotEmpty)
-            Text('${hoursText(row.total)} h',
-                style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: kTabular)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: row.emps.isEmpty
+                  ? null
+                  : Text('${hoursText(row.total)} h, ${rupees(row.amount)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: kTabular)),
+            ),
+          ),
           IconButton(
             tooltip: 'Remove row',
             onPressed: _rows.length == 1
@@ -825,36 +1073,78 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
           onTap: () => _pickEmployees(row),
         ),
         for (final id in row.emps)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(children: [
-              Expanded(
-                child: Text('${_emp(id)?['name'] ?? 'Removed employee'}',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15)),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 104,
-                child: TextFormField(
-                  controller: row.hours[id],
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  textAlign: TextAlign.end,
-                  decoration: const InputDecoration(
-                      isDense: true, hintText: 'Hours', suffixText: 'h'),
-                  onChanged: (_) => setState(() {}),
-                  validator: (v) => (double.tryParse(v ?? '') ?? 0) > 0
-                      ? null
-                      : 'Enter hours',
+          Container(
+            margin: const EdgeInsets.only(top: 10, right: 6),
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 12),
+            decoration: BoxDecoration(
+              color: AppColors.paper,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(children: [
+              Row(children: [
+                Expanded(
+                  child: Text('${_emp(id)?['name'] ?? 'Removed employee'}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600)),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Remove employee',
-                onPressed: () => setState(() =>
-                    row.setEmployees(row.emps.where((e) => e != id).toList())),
-                icon: const Icon(Icons.close_rounded, size: 18),
-              ),
+                Text(rupees(row.amountOf(id)),
+                    style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.forest,
+                        fontFeatures: kTabular)),
+                IconButton(
+                  tooltip: 'Remove employee',
+                  onPressed: () => setState(() =>
+                      row.setEmployees(row.emps.where((e) => e != id).toList())),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+              ]),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: row.hours[id],
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    textAlign: TextAlign.end,
+                    decoration: const InputDecoration(
+                        isDense: true,
+                        fillColor: Colors.white,
+                        hintText: 'Hours',
+                        suffixText: 'h'),
+                    onChanged: (_) => setState(() {}),
+                    validator: (v) => (double.tryParse(v ?? '') ?? 0) > 0
+                        ? null
+                        : 'Enter hours',
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(10, 12, 10, 0),
+                  child: Text('×',
+                      style: TextStyle(fontSize: 16, color: AppColors.muted)),
+                ),
+                Expanded(
+                  child: TextFormField(
+                    controller: row.rates[id],
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    textAlign: TextAlign.end,
+                    decoration: const InputDecoration(
+                        isDense: true,
+                        fillColor: Colors.white,
+                        hintText: 'Rate',
+                        prefixText: '₹ ',
+                        suffixText: '/h'),
+                    onChanged: (_) => setState(() {}),
+                    validator: (v) => (v ?? '').trim().isEmpty ||
+                            (double.tryParse(v!.replaceAll(',', '')) ?? -1) >= 0
+                        ? null
+                        : 'Enter a rate',
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ]),
             ]),
           ),
       ]),
@@ -1057,14 +1347,17 @@ class _EmployeePickerState extends State<_EmployeePicker> {
   }
 }
 
-/// The list as a PDF: one line per employee, grouped by entry and DC, with
-/// each row's hours and a grand total.
+/// The list as a PDF: one line per employee with hours, rate and wage,
+/// grouped by entry and DC, with each row's totals and a grand total.
 Future<Uint8List> buildMesrEmpPdf(List entries,
-    {required DateTime from, required DateTime to, String search = ''}) {
+    {required DateTime from,
+    required DateTime to,
+    String search = '',
+    List<String> filters = const []}) {
   final day = DateFormat('dd-MMM-yy');
   final lines = <PdfRow>[];
   final dcs = <String>{}, emps = <String>{};
-  var total = 0.0;
+  var total = 0.0, totalAmount = 0.0;
   var shade = false;
   // Oldest first, as a register reads
   final sorted = [...entries]
@@ -1077,10 +1370,12 @@ Future<Uint8List> buildMesrEmpPdf(List entries,
       if (dc is Map) dcs.add('${dc['_id']}');
       final list = (r['employees'] as List? ?? const []);
       var firstOfRow = true;
-      var rowHours = 0.0;
+      var rowHours = 0.0, rowAmt = 0.0;
       for (final x in list) {
         final h = (x['hours'] as num?)?.toDouble() ?? 0;
+        final rate = lineRate(x as Map);
         rowHours += h;
+        rowAmt += h * rate;
         if (x['employee'] is Map) emps.add('${x['employee']['_id']}');
         lines.add(PdfRow([
           firstOfEntry ? date : '',
@@ -1090,16 +1385,19 @@ Future<Uint8List> buildMesrEmpPdf(List entries,
           firstOfRow ? '${r['measurementType'] ?? ''}' : '',
           '${x['employee'] is Map ? x['employee']['name'] : 'Removed employee'}',
           hoursText(h),
+          rate > 0 ? money(rate) : '-',
+          money(h * rate),
         ], shaded: shade));
         firstOfEntry = false;
         firstOfRow = false;
       }
       if (list.length > 1) {
-        lines.add(PdfRow(
-            ['', '', '', '', '', 'Row total', hoursText(rowHours)],
-            bold: const {5, 6}, shaded: shade));
+        lines.add(PdfRow([
+          '', '', '', '', '', 'Row total', hoursText(rowHours), '', money(rowAmt)
+        ], bold: const {5, 6, 8}, shaded: shade));
       }
       total += rowHours;
+      totalAmount += rowAmt;
     }
     shade = !shade;
   }
@@ -1108,29 +1406,34 @@ Future<Uint8List> buildMesrEmpPdf(List entries,
     from: from,
     to: to,
     filters: [
+      ...filters,
       if (search.trim().isNotEmpty) 'Search: "${search.trim()}"',
     ],
     figures: [
       PdfFigure('Entries', '${entries.length}'),
       PdfFigure('DCs', '${dcs.length}'),
       PdfFigure('Employees', '${emps.length}'),
-      PdfFigure('Total hours', hoursText(total),
+      PdfFigure('Total hours', hoursText(total)),
+      PdfFigure('Total wages', money(totalAmount),
           color: pdfGreen, strong: true),
     ],
     tables: [
       PdfTable(
         columns: const [
-          PdfCol('Date', width: 52),
-          PdfCol('DC No', width: 66),
-          PdfCol('Villa', width: 36),
-          PdfCol('Floor', flex: 1.4),
+          PdfCol('Date', width: 50),
+          PdfCol('DC No', width: 64),
+          PdfCol('Villa', width: 34),
+          PdfCol('Floor', flex: 1.3),
           PdfCol('Meas. type', flex: 1.2),
           PdfCol('Employee', flex: 1.4),
-          PdfCol('Hours', width: 44, numeric: true),
+          PdfCol('Hours', width: 38, numeric: true),
+          PdfCol('Rate', width: 50, numeric: true),
+          PdfCol('Amount', width: 64, numeric: true),
         ],
         rows: lines,
-        total: PdfRow(['', '', '', '', '', 'Total', hoursText(total)],
-            strong: true),
+        total: PdfRow([
+          '', '', '', '', '', 'Total', hoursText(total), '', money(totalAmount)
+        ], strong: true),
       ),
     ],
   );

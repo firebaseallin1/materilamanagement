@@ -8,7 +8,7 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 const populate = (q) => q
   .populate('rows.measurement', 'dcNo villaNo floor site branch date')
-  .populate('rows.employees.employee', 'name empCode')
+  .populate('rows.employees.employee', 'name empCode hourRate')
   .populate('createdBy', 'name');
 
 // Checks every row and returns the rows to save
@@ -22,10 +22,10 @@ const cleanRows = async (body) => {
   const empIds = [...new Set(rows.flatMap((r) => (r.employees || []).map((e) => String(e.employee || ''))))];
   const [dcs, emps] = await Promise.all([
     Measurement.find({ _id: { $in: dcIds.filter(Boolean) } }, 'dcNo rows.measurementTypeName').lean(),
-    Employee.find({ _id: { $in: empIds.filter(Boolean) } }, '_id').lean(),
+    Employee.find({ _id: { $in: empIds.filter(Boolean) } }, 'hourRate').lean(),
   ]);
   const dcById = new Map(dcs.map((d) => [String(d._id), d]));
-  const empOk = new Set(emps.map((e) => String(e._id)));
+  const empRate = new Map(emps.map((e) => [String(e._id), Number(e.hourRate) || 0]));
 
   return rows.map((r, i) => {
     const n = i + 1;
@@ -48,12 +48,16 @@ const cleanRows = async (body) => {
     const seen = new Set();
     const employees = (r.employees || []).map((e) => {
       const id = String(e.employee || '');
-      if (!empOk.has(id)) throw fail(400, `Row ${n}: an employee was not found.`);
+      if (!empRate.has(id)) throw fail(400, `Row ${n}: an employee was not found.`);
       if (seen.has(id)) throw fail(400, `Row ${n}: an employee is listed twice.`);
       seen.add(id);
       const hours = round2(Number(e.hours));
       if (!(hours > 0)) throw fail(400, `Row ${n}: enter hours above 0 for every employee.`);
-      return { employee: id, hours };
+      // A blank rate takes the employee's hour rate
+      const given = e.rate === undefined || e.rate === null || e.rate === '' ? empRate.get(id) : Number(e.rate);
+      const rate = round2(given);
+      if (!(rate >= 0)) throw fail(400, `Row ${n}: enter a rate of 0 or more for every employee.`);
+      return { employee: id, hours, rate };
     });
     if (!employees.length) throw fail(400, `Row ${n}: choose at least one employee.`);
     return { measurement: dc._id, measurementType: type, employees };

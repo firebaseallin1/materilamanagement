@@ -201,6 +201,8 @@ const mesrWorkRowSchema = new mongoose.Schema({
     _id: false,
     employee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', required: true },
     hours: { type: Number, required: true, min: 0.01 },
+    // Rupees per hour when saved; filled from the employee's hour rate
+    rate: { type: Number, min: 0, default: 0 },
   }],
 }, { _id: false });
 const mesrWorkSchema = new mongoose.Schema({
