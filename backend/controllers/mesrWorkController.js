@@ -31,9 +31,20 @@ const cleanRows = async (body) => {
     const n = i + 1;
     const dc = dcById.get(String(r.measurement || ''));
     if (!dc) throw fail(400, `Row ${n}: choose a DC.`);
-    const types = new Set((dc.rows || []).map((x) => (x.measurementTypeName || '').trim()).filter(Boolean));
-    const type = String(r.measurementType || '').trim();
-    if (types.size && !types.has(type)) throw fail(400, `Row ${n}: choose a measurement type from DC ${dc.dcNo}.`);
+    // Compared without regard to spacing or capitals; the DC's own spelling is saved
+    const key = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const types = new Map();
+    for (const x of dc.rows || []) {
+      const t = String(x.measurementTypeName || '').replace(/\s+/g, ' ').trim();
+      if (t && !types.has(key(t))) types.set(key(t), t);
+    }
+    let type = String(r.measurementType || '').replace(/\s+/g, ' ').trim();
+    if (types.size) {
+      if (!types.has(key(type))) {
+        throw fail(400, `Row ${n}: DC ${dc.dcNo} has no type "${type || 'blank'}". Its types are ${[...types.values()].join(', ')}.`);
+      }
+      type = types.get(key(type));
+    }
     const seen = new Set();
     const employees = (r.employees || []).map((e) => {
       const id = String(e.employee || '');

@@ -103,8 +103,9 @@ void main() {
         (tester) => http.runWithClient(() async {
               _posted = null;
               await _pump(tester, size);
-              expect(find.text('Murugan K 8 h, Ravi S 4.5 h'), findsOneWidget);
-              expect(find.text('12.5 h in all'), findsOneWidget);
+              expect(find.text('Murugan K'), findsOneWidget);
+              expect(find.text('4.5 h'), findsWidgets);
+              expect(find.text('12.5 h'), findsWidgets);
 
               await tester.tap(find.byIcon(Icons.add_rounded).first);
               await tester.pumpAndSettle();

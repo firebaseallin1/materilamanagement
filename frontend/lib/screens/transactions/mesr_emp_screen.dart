@@ -70,7 +70,19 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
     }).toList();
   }
 
-  void _openForm([Map? entry]) {
+  bool _opening = false;
+
+  /// Loads the DCs again first, so a DC changed since this list loaded
+  /// offers its current measurement types.
+  Future<void> _openForm([Map? entry]) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    final res = await ApiService.get('/measurements', params: {'limit': '5000'});
+    if (!mounted) return;
+    setState(() {
+      _opening = false;
+      if (res['success'] == true) _dcs = res['data'] ?? [];
+    });
     if (_dcs.isEmpty) {
       showAppDialog(context, 'Add a measurement (DC) first.',
           title: 'No DCs yet', type: AppDialogType.info);
@@ -125,7 +137,7 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
           onRefresh: _load,
           onSearchChanged: (v) => setState(() => _search = v),
           searchHint: 'DC, villa, type or employee',
-          onAdd: _loading || _error != null ? null : _openForm,
+          onAdd: _loading || _error != null || _opening ? null : _openForm,
           addLabel: 'Add entry',
         ),
         Padding(
@@ -173,34 +185,14 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
               : _error != null
                   ? EmptyState(message: _error!, icon: Icons.cloud_off_rounded)
                   : Column(children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Row(children: [
-                          Text(
-                              '${rows.length} ${rows.length == 1 ? 'entry' : 'entries'}',
-                              style: const TextStyle(
-                                  fontSize: 15, color: AppColors.muted)),
-                          const Spacer(),
-                          Text('${hoursText(hours)} h in all',
-                              style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: kTabular)),
-                        ]),
-                      ),
-                      const Divider(height: 1),
+                      _Summary(entries: rows, hours: hours),
                       Expanded(
                         child: rows.isEmpty
                             ? const EmptyState(
                                 icon: Icons.engineering_outlined,
                                 message:
                                     'No entries for these dates. Add who worked on a DC.')
-                            : ListView.separated(
-                                itemCount: rows.length,
-                                separatorBuilder: (_, __) =>
-                                    const Divider(height: 1),
-                                itemBuilder: (_, i) => _entry(rows[i] as Map),
-                              ),
+                            : _list(rows),
                       ),
                     ]),
         ),
@@ -208,46 +200,309 @@ class _MesrEmpScreenState extends State<MesrEmpScreen> {
     );
   }
 
-  Widget _entry(Map e) {
-    const small = TextStyle(fontSize: 14, color: AppColors.muted);
-    final note = '${e['note'] ?? ''}';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
+  /// Newest day first; each day gets a header with its hours.
+  Widget _list(List rows) {
+    final days = <String, List<Map>>{};
+    for (final e in rows) {
+      days.putIfAbsent('${e['date']}'.substring(0, 10), () => []).add(e as Map);
+    }
+    final keys = days.keys.toList()..sort((a, b) => b.compareTo(a));
+    final admin = context.read<AuthService>().isAdmin;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        for (final k in keys) ...[
+          _DayHeader(
+              day: parseDay(k),
+              hours: days[k]!.fold(0.0, (s, e) => s + entryHours(e))),
+          for (final e in days[k]!)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _EntryCard(
+                entry: e,
+                onEdit: admin ? () => _openForm(e) : null,
+                onDelete: admin ? () => _delete(e) : null,
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Entries, DCs, employees and hours for what the list shows.
+class _Summary extends StatelessWidget {
+  final List entries;
+  final double hours;
+  const _Summary({required this.entries, required this.hours});
+
+  @override
+  Widget build(BuildContext context) {
+    final dcs = <String>{}, emps = <String>{};
+    for (final e in entries) {
+      for (final r in (e['rows'] as List? ?? const [])) {
+        dcs.add('${r['measurement']?['_id'] ?? r['measurement']}');
+        for (final x in (r['employees'] as List? ?? const [])) {
+          emps.add('${x['employee']?['_id'] ?? x['employee']}');
+        }
+      }
+    }
+    Widget fig(String value, String label, {bool strong = false}) => Padding(
+          padding: const EdgeInsets.only(right: 28),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(DateFormat('d MMM yyyy').format(parseDay('${e['date']}')),
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            for (final r in (e['rows'] as List? ?? const [])) ...[
-              const SizedBox(height: 6),
-              Text(dcTitle(r['measurement']) +
-                  ('${r['measurementType'] ?? ''}'.isEmpty
-                      ? ''
-                      : ', ${r['measurementType']}')),
-              Text(
-                  [
-                    for (final x in (r['employees'] as List? ?? const []))
-                      '${x['employee']?['name'] ?? 'Removed employee'} ${hoursText((x['hours'] as num?) ?? 0)} h',
-                  ].join(', '),
-                  style: small),
-            ],
-            if (note.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(note, style: small),
-            ],
+            Text(value,
+                style: TextStyle(
+                    fontSize: strong ? 22 : 18,
+                    fontWeight: FontWeight.w700,
+                    color: strong ? AppColors.green : AppColors.ink,
+                    fontFeatures: kTabular)),
+            Text(label,
+                style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+          ]),
+        );
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Wrap(runSpacing: 8, children: [
+        fig('${hoursText(hours)} h', 'Total hours', strong: true),
+        fig('${entries.length}', entries.length == 1 ? 'Entry' : 'Entries'),
+        fig('${dcs.length}', dcs.length == 1 ? 'DC' : 'DCs'),
+        fig('${emps.length}', emps.length == 1 ? 'Employee' : 'Employees'),
+      ]),
+    );
+  }
+}
+
+class _DayHeader extends StatelessWidget {
+  final DateTime day;
+  final double hours;
+  const _DayHeader({required this.day, required this.hours});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
+        child: Row(children: [
+          Text(DateFormat('EEE, d MMM yyyy').format(day),
+              style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.forest)),
+          const SizedBox(width: 12),
+          const Expanded(child: Divider(height: 1)),
+          const SizedBox(width: 12),
+          Text('${hoursText(hours)} h',
+              style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.muted,
+                  fontFeatures: kTabular)),
+        ]),
+      );
+}
+
+/// One saved entry: a block per DC row, with its type and the people
+/// who worked on it. Phones get the total and menu in a footer so the
+/// rows keep the full width.
+class _EntryCard extends StatelessWidget {
+  final Map entry;
+  final VoidCallback? onEdit, onDelete;
+  const _EntryCard({required this.entry, this.onEdit, this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = (entry['rows'] as List? ?? const []);
+    final note = '${entry['note'] ?? ''}'.trim();
+    final total = Text('${hoursText(entryHours(entry))} h',
+        style: const TextStyle(
+            fontSize: 17, fontWeight: FontWeight.w700, fontFeatures: kTabular));
+    final menu = onEdit == null
+        ? const SizedBox(width: 14)
+        : RowMenu(onEdit: onEdit!, onDelete: onDelete!);
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (var i = 0; i < rows.length; i++) ...[
+        if (i > 0) const Divider(height: 1, indent: 14, endIndent: 14),
+        _RowBlock(row: rows[i] as Map, showHours: rows.length > 1),
+      ],
+      if (note.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.notes_rounded, size: 16, color: AppColors.muted),
+            const SizedBox(width: 6),
+            Expanded(
+                child: Text(note,
+                    style:
+                        const TextStyle(fontSize: 13.5, color: AppColors.muted))),
           ]),
         ),
-        const SizedBox(width: 12),
-        Text('${hoursText(entryHours(e))} h',
+    ]);
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: LayoutBuilder(builder: (context, c) {
+        if (c.maxWidth >= 560) {
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: body),
+            Padding(padding: const EdgeInsets.only(top: 12), child: total),
+            Padding(padding: const EdgeInsets.only(top: 4), child: menu),
+          ]);
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          body,
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 2, 0, 2),
+            decoration: const BoxDecoration(
+              color: AppColors.paper,
+              border: Border(top: BorderSide(color: AppColors.line)),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(12)),
+            ),
+            child: Row(children: [
+              const Text('Total',
+                  style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
+              const Spacer(),
+              total,
+              menu,
+            ]),
+          ),
+        ]);
+      }),
+    );
+  }
+}
+
+class _RowBlock extends StatelessWidget {
+  final Map row;
+  final bool showHours;
+  const _RowBlock({required this.row, required this.showHours});
+
+  @override
+  Widget build(BuildContext context) {
+    final dc = row['measurement'];
+    final type = '${row['measurementType'] ?? ''}'.trim();
+    final emps = (row['employees'] as List? ?? const []);
+    final rowHours = [
+      for (final x in emps) (x['hours'] as num?)?.toDouble() ?? 0
+    ].fold(0.0, (s, h) => s + h);
+    final place = dc is Map
+        ? [
+            if ('${dc['villaNo'] ?? ''}'.trim().isNotEmpty)
+              'Villa ${'${dc['villaNo']}'.trim()}',
+            if ('${dc['floor'] ?? ''}'.trim().isNotEmpty) '${dc['floor']}'.trim(),
+          ].join(', ')
+        : '';
+
+    final head = Wrap(
+      spacing: 10,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(dc is Map ? 'DC ${dc['dcNo'] ?? ''}' : 'Removed DC',
             style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
                 fontFeatures: kTabular)),
-        if (context.read<AuthService>().isAdmin)
-          RowMenu(onEdit: () => _openForm(e), onDelete: () => _delete(e))
-        else
-          const SizedBox(width: 10),
+        if (type.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+              color: AppColors.green.withValues(alpha: 0.09),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(type,
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.green)),
+          ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: head),
+          if (showHours)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, top: 2),
+              child: Text('${hoursText(rowHours)} h',
+                  style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.muted,
+                      fontFeatures: kTabular)),
+            ),
+        ]),
+        if (place.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(place,
+              style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
+        ],
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final x in emps)
+            _EmpChip(
+                name: '${x['employee']?['name'] ?? 'Removed employee'}',
+                hours: (x['hours'] as num?) ?? 0),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _EmpChip extends StatelessWidget {
+  final String name;
+  final num hours;
+  const _EmpChip({required this.name, required this.hours});
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        CircleAvatar(
+          radius: 12,
+          backgroundColor: AppColors.forest,
+          child: Text(initial,
+              style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white)),
+        ),
+        const SizedBox(width: 8),
+        Flexible(child: Text(name, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                fontSize: 13.5, fontWeight: FontWeight.w500, color: AppColors.ink))),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text('${hoursText(hours)} h',
+              style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.forest,
+                  fontFeatures: kTabular)),
+        ),
       ]),
     );
   }
@@ -286,6 +541,8 @@ List<String> dcTypes(dynamic dc) {
 }
 
 class _Row {
+  /// Keeps each row's fields with that row when another row is removed.
+  final Key key = UniqueKey();
   String? dc;
   String? type;
   final List<String> emps = [];
@@ -498,6 +755,7 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
       if (row.type != null && !types.contains(row.type)) row.type!,
     ];
     return Container(
+      key: row.key,
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 12),
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.line),
@@ -537,7 +795,7 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          key: ValueKey('type-$i-${row.dc}'),
+          key: ValueKey('type-${row.key}-${row.dc}'),
           initialValue: row.type,
           isExpanded: true,
           decoration: InputDecoration(
