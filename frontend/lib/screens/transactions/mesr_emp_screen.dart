@@ -1124,23 +1124,30 @@ class _MesrEmpFormState extends State<MesrEmpForm> {
                   child: Text('×',
                       style: TextStyle(fontSize: 16, color: AppColors.muted)),
                 ),
+                // The rate comes from the Employee master and can't be changed here
                 Expanded(
-                  child: TextFormField(
-                    controller: row.rates[id],
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    textAlign: TextAlign.end,
-                    decoration: const InputDecoration(
-                        isDense: true,
-                        fillColor: Colors.white,
-                        hintText: 'Rate',
-                        prefixText: '₹ ',
-                        suffixText: '/h'),
-                    onChanged: (_) => setState(() {}),
-                    validator: (v) => (v ?? '').trim().isEmpty ||
-                            (double.tryParse(v!.replaceAll(',', '')) ?? -1) >= 0
-                        ? null
-                        : 'Enter a rate',
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: AppColors.line.withValues(alpha: 0.35),
+                      suffixIcon: const Icon(Icons.lock_outline_rounded,
+                          size: 16, color: AppColors.muted),
+                      suffixIconConstraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 20),
+                    ),
+                    child: Text(
+                        row.rateOf(id) > 0
+                            ? '${rupees(row.rateOf(id))}/h'
+                            : 'No rate',
+                        textAlign: TextAlign.end,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15,
+                            color: row.rateOf(id) > 0
+                                ? AppColors.ink
+                                : AppColors.brick,
+                            fontFeatures: kTabular)),
                   ),
                 ),
                 const SizedBox(width: 8),
