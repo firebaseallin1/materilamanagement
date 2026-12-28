@@ -1,0 +1,764 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
+import '../../services/vendor_ledger.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/common_widgets.dart';
+import '../../widgets/screen_header.dart';
+import '../../widgets/side_panel.dart';
+
+/// Mesur VS Emp: which employees worked how many hours on each DC's
+/// measurement type. One entry can hold rows for several DCs.
+class MesrEmpScreen extends StatefulWidget {
+  const MesrEmpScreen({super.key});
+  @override
+  State<MesrEmpScreen> createState() => _MesrEmpScreenState();
+}
+
+class _MesrEmpScreenState extends State<MesrEmpScreen> {
+  List _entries = [], _dcs = [], _employees = [];
+  bool _loading = true;
+  String? _error;
+  String _search = '';
+  DateTime _to = DateUtils.dateOnly(DateTime.now());
+  late DateTime _from = DateTime(_to.year, _to.month - 1, _to.day);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final res = await Future.wait([
+      ApiService.get('/mesr-work',
+          params: {'from': isoDay(_from), 'to': isoDay(_to)}),
+      ApiService.get('/measurements', params: {'limit': '5000'}),
+      ApiService.get('/employees', params: {'limit': '5000'}),
+    ]);
+    if (!mounted) return;
+    final failed = res.where((r) => r['success'] != true);
+    setState(() {
+      _loading = false;
+      _error = failed.isEmpty ? null : '${failed.first['message']}';
+      _entries = res[0]['data'] ?? [];
+      _dcs = res[1]['data'] ?? [];
+      _employees = res[2]['data'] ?? [];
+    });
+  }
+
+  List get _filtered {
+    final q = _search.trim().toLowerCase();
+    if (q.isEmpty) return _entries;
+    return _entries.where((e) {
+      final text = [
+        e['note'],
+        for (final r in (e['rows'] as List? ?? const [])) ...[
+          r['measurement']?['dcNo'],
+          r['measurement']?['villaNo'],
+          r['measurementType'],
+          for (final x in (r['employees'] as List? ?? const []))
+            x['employee']?['name'],
+        ],
+      ].join(' ').toLowerCase();
+      return text.contains(q);
+    }).toList();
+  }
+
+  void _openForm([Map? entry]) {
+    if (_dcs.isEmpty) {
+      showAppDialog(context, 'Add a measurement (DC) first.',
+          title: 'No DCs yet', type: AppDialogType.info);
+      return;
+    }
+    openSidePanel(
+        context,
+        MesrEmpForm(
+            entry: entry, dcs: _dcs, employees: _employees, onSaved: _load));
+  }
+
+  Future<void> _delete(Map e) async {
+    if (!await confirmDelete(context)) return;
+    final res = await ApiService.delete('/mesr-work/${e['_id']}');
+    if (!mounted) return;
+    final ok = res['success'] == true;
+    showSnack(context, ok ? 'Entry deleted' : '${res['message']}', error: !ok);
+    if (ok) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _filtered;
+    final hours = rows.fold<double>(0, (s, e) => s + entryHours(e as Map));
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Column(children: [
+        ScreenHeader(
+          title: 'Mesur VS Emp',
+          subtitle: 'Hours each employee worked on a DC',
+          onRefresh: _load,
+          onSearchChanged: (v) => setState(() => _search = v),
+          searchHint: 'DC, villa, type or employee',
+          onAdd: _loading || _error != null ? null : _openForm,
+          addLabel: 'Add entry',
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Row(children: [
+            Expanded(
+              child: DatePickerField(
+                  label: 'From',
+                  value: _from,
+                  lastDate: _to,
+                  onChanged: (d) {
+                    _from = d;
+                    _load();
+                  }),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DatePickerField(
+                  label: 'To',
+                  value: _to,
+                  firstDate: _from,
+                  onChanged: (d) {
+                    _to = d;
+                    _load();
+                  }),
+            ),
+          ]),
+        ),
+        Expanded(
+          child: _loading
+              ? const AppLoader()
+              : _error != null
+                  ? EmptyState(message: _error!, icon: Icons.cloud_off_rounded)
+                  : Column(children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Row(children: [
+                          Text(
+                              '${rows.length} ${rows.length == 1 ? 'entry' : 'entries'}',
+                              style: const TextStyle(
+                                  fontSize: 15, color: AppColors.muted)),
+                          const Spacer(),
+                          Text('${hoursText(hours)} h in all',
+                              style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: kTabular)),
+                        ]),
+                      ),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: rows.isEmpty
+                            ? const EmptyState(
+                                icon: Icons.engineering_outlined,
+                                message:
+                                    'No entries for these dates. Add who worked on a DC.')
+                            : ListView.separated(
+                                itemCount: rows.length,
+                                separatorBuilder: (_, __) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (_, i) => _entry(rows[i] as Map),
+                              ),
+                      ),
+                    ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _entry(Map e) {
+    const small = TextStyle(fontSize: 14, color: AppColors.muted);
+    final note = '${e['note'] ?? ''}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(DateFormat('d MMM yyyy').format(parseDay('${e['date']}')),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            for (final r in (e['rows'] as List? ?? const [])) ...[
+              const SizedBox(height: 6),
+              Text(dcTitle(r['measurement']) +
+                  ('${r['measurementType'] ?? ''}'.isEmpty
+                      ? ''
+                      : ', ${r['measurementType']}')),
+              Text(
+                  [
+                    for (final x in (r['employees'] as List? ?? const []))
+                      '${x['employee']?['name'] ?? 'Removed employee'} ${hoursText((x['hours'] as num?) ?? 0)} h',
+                  ].join(', '),
+                  style: small),
+            ],
+            if (note.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(note, style: small),
+            ],
+          ]),
+        ),
+        const SizedBox(width: 12),
+        Text('${hoursText(entryHours(e))} h',
+            style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                fontFeatures: kTabular)),
+        if (context.read<AuthService>().isAdmin)
+          RowMenu(onEdit: () => _openForm(e), onDelete: () => _delete(e))
+        else
+          const SizedBox(width: 10),
+      ]),
+    );
+  }
+}
+
+/// All hours in one entry.
+double entryHours(Map e) => [
+      for (final r in (e['rows'] as List? ?? const []))
+        for (final x in (r['employees'] as List? ?? const []))
+          (x['hours'] as num?)?.toDouble() ?? 0
+    ].fold(0.0, (s, h) => s + h);
+
+String hoursText(num h) =>
+    h == h.roundToDouble() ? '${h.round()}' : h.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+
+/// "DC 2026-12-0001, Villa 02, F.F (Lintel shuttering)"
+String dcTitle(dynamic dc) {
+  if (dc is! Map) return 'Removed DC';
+  return [
+    'DC ${dc['dcNo'] ?? ''}',
+    if ('${dc['villaNo'] ?? ''}'.trim().isNotEmpty)
+      'Villa ${'${dc['villaNo']}'.trim()}',
+    if ('${dc['floor'] ?? ''}'.trim().isNotEmpty) '${dc['floor']}'.trim(),
+  ].join(', ');
+}
+
+/// The measurement types used in a DC's rows, in the order they appear.
+List<String> dcTypes(dynamic dc) {
+  final out = <String>[];
+  for (final r in (dc is Map ? dc['rows'] as List? : null) ?? const []) {
+    if (r['type'] == 'open') continue;
+    final t = '${r['measurementTypeName'] ?? ''}'.trim();
+    if (t.isNotEmpty && !out.contains(t)) out.add(t);
+  }
+  return out;
+}
+
+class _Row {
+  String? dc;
+  String? type;
+  final List<String> emps = [];
+  final Map<String, TextEditingController> hours = {};
+
+  void setEmployees(Iterable<String> ids) {
+    for (final id in emps.where((e) => !ids.contains(e)).toList()) {
+      hours.remove(id)?.dispose();
+    }
+    emps
+      ..removeWhere((e) => !ids.contains(e))
+      ..addAll(ids.where((e) => !emps.contains(e)));
+    for (final id in emps) {
+      hours.putIfAbsent(id, () => TextEditingController());
+    }
+  }
+
+  double get total => emps.fold(
+      0.0, (s, id) => s + (double.tryParse(hours[id]?.text ?? '') ?? 0));
+
+  void dispose() {
+    for (final c in hours.values) {
+      c.dispose();
+    }
+  }
+}
+
+class MesrEmpForm extends StatefulWidget {
+  final Map? entry;
+  final List dcs, employees;
+  final VoidCallback onSaved;
+  const MesrEmpForm(
+      {super.key,
+      this.entry,
+      required this.dcs,
+      required this.employees,
+      required this.onSaved});
+  @override
+  State<MesrEmpForm> createState() => _MesrEmpFormState();
+}
+
+class _MesrEmpFormState extends State<MesrEmpForm> {
+  final _formKey = GlobalKey<FormState>();
+  late final Map? _e = widget.entry;
+  late DateTime _date =
+      _e == null ? DateUtils.dateOnly(DateTime.now()) : parseDay('${_e!['date']}');
+  late final _note = TextEditingController(text: '${_e?['note'] ?? ''}');
+  final List<_Row> _rows = [];
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final r in (_e?['rows'] as List? ?? const [])) {
+      final row = _Row()
+        ..dc = r['measurement'] is Map ? r['measurement']['_id'] : null
+        ..type = '${r['measurementType'] ?? ''}'.isEmpty
+            ? null
+            : '${r['measurementType']}';
+      for (final x in (r['employees'] as List? ?? const [])) {
+        final id = x['employee'] is Map ? x['employee']['_id'] : null;
+        if (id == null) continue;
+        row.setEmployees([...row.emps, id]);
+        row.hours[id]!.text = hoursText((x['hours'] as num?) ?? 0);
+      }
+      _rows.add(row);
+    }
+    if (_rows.isEmpty) _rows.add(_Row());
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    for (final r in _rows) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  Map? _dc(String? id) {
+    for (final d in widget.dcs) {
+      if (d['_id'] == id) return d as Map;
+    }
+    return null;
+  }
+
+  Map? _emp(String id) {
+    for (final e in widget.employees) {
+      if (e['_id'] == id) return e as Map;
+    }
+    return null;
+  }
+
+  Future<void> _pickDc(_Row row) async {
+    final id = await showDialog<String>(
+        context: context,
+        builder: (_) => _DcPicker(dcs: widget.dcs, selected: row.dc));
+    if (id == null || id == row.dc) return;
+    setState(() {
+      row.dc = id;
+      final types = dcTypes(_dc(id));
+      row.type = types.length == 1 ? types.first : null;
+    });
+  }
+
+  Future<void> _pickEmployees(_Row row) async {
+    // Inactive employees stay listed only when already on this row
+    final list = widget.employees
+        .where((e) => e['isActive'] != false || row.emps.contains(e['_id']))
+        .toList();
+    final picked = await showDialog<Set<String>>(
+        context: context,
+        builder: (_) => _EmployeePicker(employees: list, selected: row.emps));
+    if (picked == null) return;
+    setState(() => row.setEmployees(picked));
+  }
+
+  Future<void> _save() async {
+    final ok = _formKey.currentState!.validate();
+    String? problem;
+    for (var i = 0; i < _rows.length && problem == null; i++) {
+      final r = _rows[i];
+      if (r.dc == null) {
+        problem = 'Row ${i + 1}: choose a DC.';
+      } else if (dcTypes(_dc(r.dc)).isNotEmpty && r.type == null) {
+        problem = 'Row ${i + 1}: choose a measurement type.';
+      } else if (r.emps.isEmpty) {
+        problem = 'Row ${i + 1}: choose at least one employee.';
+      }
+    }
+    if (problem != null) {
+      showSnack(context, problem, error: true);
+      return;
+    }
+    if (!ok) return;
+    setState(() => _saving = true);
+    final body = {
+      'date': isoDay(_date),
+      'note': _note.text.trim(),
+      'rows': [
+        for (final r in _rows)
+          {
+            'measurement': r.dc,
+            'measurementType': r.type ?? '',
+            'employees': [
+              for (final id in r.emps)
+                {'employee': id, 'hours': double.parse(r.hours[id]!.text)}
+            ],
+          }
+      ],
+    };
+    final res = _e == null
+        ? await ApiService.post('/mesr-work', body)
+        : await ApiService.put('/mesr-work/${_e!['_id']}', body);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    final saved = res['success'] == true;
+    if (saved) {
+      Navigator.pop(context);
+      widget.onSaved();
+    }
+    showSnack(context, saved ? 'Entry saved' : '${res['message']}',
+        error: !saved);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = _rows.fold<double>(0, (s, r) => s + r.total);
+    return SidePanelForm(
+      formKey: _formKey,
+      title: _e == null ? 'Add entry' : 'Edit entry',
+      saveLabel: 'Save entry',
+      saving: _saving,
+      onSave: _save,
+      children: [
+        DatePickerField(
+            label: 'Date',
+            value: _date,
+            onChanged: (d) => setState(() => _date = d)),
+        for (var i = 0; i < _rows.length; i++) _rowCard(i),
+        OutlinedButton.icon(
+          onPressed: () => setState(() => _rows.add(_Row())),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Add row'),
+        ),
+        TextFormField(
+            controller: _note,
+            decoration: const InputDecoration(labelText: 'Note (optional)')),
+        Row(children: [
+          const Text('Total hours',
+              style: TextStyle(fontSize: 16, color: AppColors.muted)),
+          const Spacer(),
+          Text(hoursText(total),
+              style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: kTabular)),
+        ]),
+      ],
+    );
+  }
+
+  Widget _rowCard(int i) {
+    final row = _rows[i];
+    final dc = _dc(row.dc);
+    final types = dcTypes(dc);
+    // A type saved earlier stays selectable even if the DC changed since
+    final typeItems = [
+      ...types,
+      if (row.type != null && !types.contains(row.type)) row.type!,
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 12),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Text('Row ${i + 1}',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          const Spacer(),
+          if (row.emps.isNotEmpty)
+            Text('${hoursText(row.total)} h',
+                style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: kTabular)),
+          IconButton(
+            tooltip: 'Remove row',
+            onPressed: _rows.length == 1
+                ? null
+                : () => setState(() => _rows.removeAt(i).dispose()),
+            icon: const Icon(Icons.remove_circle_outline_rounded,
+                color: AppColors.brick),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        _PickField(
+          label: 'DC',
+          value: row.dc == null
+              ? null
+              : dc == null
+                  ? 'Removed DC'
+                  : dcTitle(dc),
+          hint: 'Choose a DC',
+          icon: Icons.receipt_long_outlined,
+          onTap: () => _pickDc(row),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: ValueKey('type-$i-${row.dc}'),
+          initialValue: row.type,
+          isExpanded: true,
+          decoration: InputDecoration(
+              labelText: 'Measurement type',
+              helperText: row.dc != null && typeItems.isEmpty
+                  ? 'This DC has no measurement types'
+                  : null),
+          items: [
+            for (final t in typeItems)
+              DropdownMenuItem(
+                  value: t, child: Text(t, overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: typeItems.isEmpty
+              ? null
+              : (v) => setState(() => row.type = v),
+        ),
+        const SizedBox(height: 12),
+        _PickField(
+          label: 'Employees',
+          value: row.emps.isEmpty
+              ? null
+              : row.emps.length == 1
+                  ? '1 employee'
+                  : '${row.emps.length} employees',
+          hint: 'Choose employees',
+          icon: Icons.groups_outlined,
+          onTap: () => _pickEmployees(row),
+        ),
+        for (final id in row.emps)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(children: [
+              Expanded(
+                child: Text('${_emp(id)?['name'] ?? 'Removed employee'}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15)),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 104,
+                child: TextFormField(
+                  controller: row.hours[id],
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  textAlign: TextAlign.end,
+                  decoration: const InputDecoration(
+                      isDense: true, hintText: 'Hours', suffixText: 'h'),
+                  onChanged: (_) => setState(() {}),
+                  validator: (v) => (double.tryParse(v ?? '') ?? 0) > 0
+                      ? null
+                      : 'Enter hours',
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove employee',
+                onPressed: () => setState(() =>
+                    row.setEmployees(row.emps.where((e) => e != id).toList())),
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Looks like a text field; opens a picker when tapped.
+class _PickField extends StatelessWidget {
+  final String label, hint;
+  final String? value;
+  final IconData icon;
+  final VoidCallback onTap;
+  const _PickField(
+      {required this.label,
+      required this.value,
+      required this.hint,
+      required this.icon,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            prefixIcon: Icon(icon, size: 20),
+            suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
+          ),
+          isEmpty: value == null,
+          child: Text(value ?? hint,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 16, color: value == null ? AppColors.muted : null)),
+        ),
+      );
+}
+
+class _DcPicker extends StatefulWidget {
+  final List dcs;
+  final String? selected;
+  const _DcPicker({required this.dcs, this.selected});
+  @override
+  State<_DcPicker> createState() => _DcPickerState();
+}
+
+class _DcPickerState extends State<_DcPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.trim().toLowerCase();
+    final shown = widget.dcs.where((d) {
+      if (q.isEmpty) return true;
+      return '${d['dcNo']} ${d['villaNo']} ${d['floor']} ${d['site']} ${d['branch']?['name'] ?? ''}'
+          .toLowerCase()
+          .contains(q);
+    }).toList();
+    return AlertDialog(
+      title: const Text('Choose a DC'),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      content: SizedBox(
+        width: 420,
+        height: 460,
+        child: Column(children: [
+          TextField(
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Search DC no, villa, floor or branch',
+              prefixIcon: Icon(Icons.search_rounded, size: 18),
+              isDense: true,
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: shown.isEmpty
+                ? const Center(child: Text('No DC matches'))
+                : ListView.builder(
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) {
+                      final d = shown[i] as Map;
+                      final types = dcTypes(d);
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        selected: d['_id'] == widget.selected,
+                        title: Text(dcTitle(d)),
+                        subtitle: Text([
+                          if (d['date'] != null)
+                            DateFormat('d MMM yyyy')
+                                .format(parseDay('${d['date']}')),
+                          if (d['branch'] is Map) '${d['branch']['name']}',
+                          if (types.isNotEmpty) types.join(', '),
+                        ].join(', ')),
+                        onTap: () => Navigator.pop(context, d['_id']),
+                      );
+                    },
+                  ),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+      ],
+    );
+  }
+}
+
+class _EmployeePicker extends StatefulWidget {
+  final List employees;
+  final List<String> selected;
+  const _EmployeePicker({required this.employees, required this.selected});
+  @override
+  State<_EmployeePicker> createState() => _EmployeePickerState();
+}
+
+class _EmployeePickerState extends State<_EmployeePicker> {
+  late final Set<String> _picked = {...widget.selected};
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.trim().toLowerCase();
+    final shown = widget.employees
+        .where((e) =>
+            q.isEmpty ||
+            '${e['name']} ${e['empCode'] ?? ''}'.toLowerCase().contains(q))
+        .toList();
+    final ids = [for (final e in shown) e['_id'] as String];
+    final allPicked = ids.isNotEmpty && ids.every(_picked.contains);
+    return AlertDialog(
+      title: const Text('Choose employees'),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      content: SizedBox(
+        width: 380,
+        height: 440,
+        child: Column(children: [
+          TextField(
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Search name or code',
+              prefixIcon: Icon(Icons.search_rounded, size: 18),
+              isDense: true,
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: allPicked,
+            title: Text(q.isEmpty ? 'Select all' : 'Select all shown',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            onChanged: ids.isEmpty
+                ? null
+                : (v) => setState(() =>
+                    v == true ? _picked.addAll(ids) : _picked.removeAll(ids)),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: shown.isEmpty
+                ? const Center(child: Text('No employee matches'))
+                : ListView.builder(
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) {
+                      final e = shown[i];
+                      final id = e['_id'] as String;
+                      final code = '${e['empCode'] ?? ''}';
+                      return CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: _picked.contains(id),
+                        title: Text('${e['name'] ?? ''}'),
+                        subtitle: code.isEmpty ? null : Text(code),
+                        onChanged: (v) => setState(() =>
+                            v == true ? _picked.add(id) : _picked.remove(id)),
+                      );
+                    },
+                  ),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _picked),
+          child: Text(_picked.length == 1
+              ? 'Add 1 employee'
+              : 'Add ${_picked.length} employees'),
+        ),
+      ],
+    );
+  }
+}

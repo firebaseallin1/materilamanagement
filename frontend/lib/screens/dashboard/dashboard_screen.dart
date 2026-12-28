@@ -33,6 +33,7 @@ import '../transactions/transport_screen.dart'
     hide MeasurementScreen, MeasurementFormScreen;
 import '../transactions/user_expense_screen.dart';
 import '../transactions/vendor_entry_screen.dart';
+import '../transactions/mesr_emp_screen.dart';
 import 'dashboard_home.dart';
 
 const _kAdminOnly = '@admin';
@@ -66,6 +67,8 @@ final _dests = <_Dest>[
       Icons.local_shipping_outlined, () => const TransportScreen()),
   _Dest('measurements', 'Operations', 'Measurement', Icons.straighten_rounded,
       () => const MeasurementScreen()),
+  _Dest('mesr_emp', 'Operations', 'Mesur VS Emp', Icons.engineering_outlined,
+      () => const MesrEmpScreen()),
   _Dest('expenses', 'Operations', 'Expenses', Icons.receipt_long_outlined,
       () => const ExpenseScreen()),
   _Dest('user_expense', 'Operations', 'User Expense', Icons.wallet_outlined,

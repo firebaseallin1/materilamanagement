@@ -191,8 +191,30 @@ const vendorEntrySchema = new mongoose.Schema({
 }, { timestamps: true });
 vendorEntrySchema.index({ vendor: 1, date: 1 });
 
+
+// Mesur VS Emp: which employees worked how many hours on each DC's
+// measurement type. One entry holds rows for any number of DCs.
+const mesrWorkRowSchema = new mongoose.Schema({
+  measurement: { type: mongoose.Schema.Types.ObjectId, ref: 'Measurement', required: true },
+  measurementType: { type: String, trim: true, default: '' },
+  employees: [{
+    _id: false,
+    employee: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', required: true },
+    hours: { type: Number, required: true, min: 0.01 },
+  }],
+}, { _id: false });
+const mesrWorkSchema = new mongoose.Schema({
+  date: { type: Date, required: true, default: Date.now },
+  rows: { type: [mesrWorkRowSchema], default: [] },
+  note: { type: String, trim: true, default: '' },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+}, { timestamps: true });
+mesrWorkSchema.index({ date: -1 });
+mesrWorkSchema.index({ 'rows.measurement': 1 });
+
 module.exports = {
   VendorEntry: mongoose.model('VendorEntry', vendorEntrySchema),
+  MesrWork: mongoose.model('MesrWork', mesrWorkSchema),
   Stock: mongoose.model('Stock', stockSchema),
   Measurement: mongoose.model('Measurement', measurementSchema),
   Attendance: mongoose.model('Attendance', attendanceSchema),

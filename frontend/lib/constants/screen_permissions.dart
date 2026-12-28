@@ -13,6 +13,7 @@ const kAllScreens = [
   ScreenDef('transport',   'Transport Detail',  'Operations'),
   ScreenDef('expenses',    'Expenses',          'Operations'),
   ScreenDef('user_expense', 'User Expense',     'Operations'),
+  ScreenDef('mesr_emp',    'Mesur VS Emp',      'Operations'),
   ScreenDef('payments',    'Payments',          'Operations'),
   ScreenDef('vendor_entry', 'Vendor Entry',     'Operations'),
   ScreenDef('branches',    'Branches',          'Masters'),
